@@ -12,15 +12,30 @@ public sealed partial class MobileExternalUiSystem
 	private static Type fisherType, fisherSlotType;
 	private static FieldInfo masterPinned, masterOpened;
 	private static FieldInfo fisherPanel;
+	private static Func<bool> masterHintVisible;
+	private static Action<bool> setMasterHintVisible;
 
 	private static void LoadImproveGame(Assembly assembly)
 	{
+		LoadImproveTouch(assembly);
 		fisherType = assembly.GetType("ImproveGame.UI.Autofisher.AutofisherGUI");
 		fisherPanel = fisherType?.GetField("basePanel", Flags);
 		fisherSlotType = assembly.GetType("ImproveGame.UIFramework.UIElements.ModItemSlot");
 		var master = assembly.GetType("ImproveGame.UI.MasterControl.MasterControlGUI");
 		masterPinned = master?.GetField("Pinned", BindingFlags.Public | BindingFlags.Static);
 		masterOpened = master?.GetField("Opened", BindingFlags.Public | BindingFlags.Static);
+		var hint = assembly.GetType("ImproveGame.UI.MasterControl.PopupPanel")?.GetProperty("Visible", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+		if (hint?.PropertyType == typeof(bool) && hint.GetMethod != null && hint.SetMethod != null) {
+			masterHintVisible = hint.GetMethod.CreateDelegate<Func<bool>>();
+			setMasterHintVisible = hint.SetMethod.CreateDelegate<Action<bool>>();
+		}
+	}
+
+	private static void DismissBoundMasterControlHint()
+	{
+		if (masterHintVisible == null || Main.gameMenu || !masterHintVisible()) return;
+		if (ImproveGameKeybinds.HasTouchMasterControl(MobileJoystickLayout.GetCustomPreset(MobileJoystickConfig.Instance)))
+			setMasterHintVisible(false);
 	}
 
 	internal static void PinTouchMasterControl()
@@ -64,6 +79,11 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void UnloadImproveGame()
 	{
+		improveTouchHook?.Dispose();
+		improveTouchHook = null;
+		improveFinger = -1;
+		masterHintVisible = null;
+		setMasterHintVisible = null;
 		masterPinned = masterOpened = null;
 		fisherPanel = null;
 		fisherType = fisherSlotType = null;

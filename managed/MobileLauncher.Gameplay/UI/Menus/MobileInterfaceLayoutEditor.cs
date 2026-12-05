@@ -85,25 +85,23 @@ internal sealed class MobileInterfaceLayoutEditor
 	}
 
 	public float MaximumScale(MobileInterfaceRegion region, int width, int height)
-		=> MobileInterfaceLayoutProfile.MaximumScaleFor(DefaultBounds(region, width, height), SafeBoundsFor(region, width, height));
+		=> MobileInterfaceLayoutProfile.MaximumScaleFor(DefaultBounds(region, width, height), new Rectangle(0, 0, width, height));
 
 	public Rectangle Bounds(MobileInterfaceRegion region, int width, int height)
 	{
 		Rectangle defaults = DefaultBounds(region, width, height);
 		if (Draft?.Has(region) != true) return defaults;
 		return MobileInterfaceLayoutProfile.Transform(Resolve(region, width, height), defaults, defaults,
-			new Rectangle(0, 0, width, height), SafeBoundsFor(region, width, height));
+			new Rectangle(0, 0, width, height));
 	}
 
-	public Rectangle SafeBoundsFor(MobileInterfaceRegion region, int width, int height)
-		=> DefaultSafeBounds(region, width, height);
 
 	public void Move(MobileInterfaceRegion region, Vector2 delta, int width, int height, bool record = true)
 	{
 		if (record) PushUndo();
 		MobileInterfaceRegionLayout entry = Resolve(region, width, height);
 		Rectangle defaults = DefaultBounds(region, width, height);
-		Rectangle safe = SafeBoundsFor(region, width, height);
+		Rectangle safe = new Rectangle(0, 0, width, height);
 		float halfWidth = Math.Min(defaults.Width * entry.Scale * .5f, safe.Width * .5f);
 		float halfHeight = Math.Min(defaults.Height * entry.Scale * .5f, safe.Height * .5f);
 		// Keep fractional contact movement. Feeding the rounded render rectangle
@@ -172,8 +170,7 @@ internal sealed class MobileInterfaceLayoutEditor
 		if (region is MobileInterfaceRegion.InventoryLeftPanel or MobileInterfaceRegion.InventoryRightPanel) {
 			// Keep the top outside corner in place while the panel grows inward.
 			var viewport = new Rectangle(0, 0, width, height);
-			var safe = SafeBoundsFor(region, width, height);
-			var (center, oldScale) = MobileInterfaceLayoutProfile.Placement(entry, bounds, viewport, safe);
+			var (center, oldScale) = MobileInterfaceLayoutProfile.Placement(entry, bounds, viewport, viewport);
 			float direction = region == MobileInterfaceRegion.InventoryLeftPanel ? 1f : -1f;
 			center += new Vector2(direction * bounds.Width, bounds.Height) * ((nextScale - oldScale) / 2f);
 			Draft.Set(region, new MobileInterfaceRegionLayout { CenterX = center.X / width, CenterY = center.Y / height, Scale = nextScale });
@@ -305,7 +302,7 @@ internal sealed class MobileInterfaceLayoutEditor
 	{
 		Rectangle bounds = Bounds(region, width, height);
 		MobileInterfaceRegionLayout entry = Resolve(region, width, height);
-		Rectangle safe = SafeBoundsFor(region, width, height);
+		Rectangle safe = new Rectangle(0, 0, width, height);
 		float halfWidth = Math.Min(defaults.Width * entry.Scale * .5f, safe.Width * .5f);
 		float halfHeight = Math.Min(defaults.Height * entry.Scale * .5f, safe.Height * .5f);
 		float cx = Math.Clamp(bounds.Center.X, safe.Left + halfWidth, safe.Right - halfWidth);
@@ -339,11 +336,4 @@ internal sealed class MobileInterfaceLayoutEditor
 		return inventory.RegionBounds(region);
 	}
 
-	internal static Rectangle DefaultSafeBounds(MobileInterfaceRegion region, int width, int height)
-	{
-		if (!MobileMenuPanelGeometry.Design(region).IsEmpty) return new Rectangle(0, 0, width, height);
-		if (region == MobileInterfaceRegion.Hotbar)
-			return MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance, width, height, false).SafeBounds;
-		return new MobileInventoryLayout(width, height).SafeViewport;
-	}
 }

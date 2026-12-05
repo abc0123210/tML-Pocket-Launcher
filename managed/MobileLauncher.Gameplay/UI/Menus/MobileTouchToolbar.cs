@@ -8,8 +8,8 @@ namespace MobileJoystick;
 public partial class MobileMenuSystem
 {
     private const float MinToolbarScale = .65f, MaxToolbarScale = 1.5f;
-    private float toolbarPixels, toolbarSlideStart, toolbarSlideWidth;
-    private bool toolbarMoving, toolbarSizing, toolbarOwnsPointer;
+    private float toolbarPixels;
+    private bool toolbarPressed, toolbarMoving, toolbarOwnsPointer;
     private Vector2 toolbarGrab;
 
     private void LayoutTouchToolbar(int width, int height, bool editing, bool blocked)
@@ -30,38 +30,37 @@ public partial class MobileMenuSystem
         }
         touchEditorPanel = new Rectangle((int)x, (int)y, (int)(536 * s), (int)((editing ? 176 : 200) * s));
         toolbarOwnsPointer = false;
-        if (!editing || blocked) { toolbarMoving = toolbarSizing = false; return; }
-        var grip = EditorScreenAt(10, 124, 154, 42);
-        var track = EditorScreenAt(310, 124, 206, 42);
+        if (!editing || (blocked && !toolbarPressed)) { toolbarMoving = toolbarPressed = false; return; }
+        var track = EditorScreenAt(164, 124, 350, 42);
         if (pressed && !editorDragging && !editorSizing) {
-            toolbarMoving = grip.Contains(pressPosition.ToPoint());
-            toolbarSizing = track.Contains(pressPosition.ToPoint());
-            if (toolbarMoving) toolbarGrab = pressPosition - new Vector2(x,y);
-            if (toolbarSizing) { toolbarSlideStart = track.X; toolbarSlideWidth = Math.Max(1,track.Width); }
+            Point start = pressPosition.ToPoint();
+            toolbarPressed = touchEditorPanel.Contains(start) || EditorScreenAt(0, 184, 536, 60).Contains(start)
+                || EditorScreenAt(-120, 10, 114, 44).Contains(start) || EditorScreenAt(-120, 60, 114, 44).Contains(start);
+            toolbarGrab = pressPosition - new Vector2(x, y);
+            toolbarMoving = false;
         }
-        toolbarOwnsPointer = toolbarMoving || toolbarSizing;
-        if (toolbarOwnsPointer && (down || released)) {
-            consumed = true;
+        toolbarOwnsPointer = toolbarPressed;
+        if (toolbarPressed && (down || released)) {
+            float threshold = Math.Max(4f, 8f * s);
+            toolbarMoving |= Vector2.DistanceSquared(pointer, pressPosition) >= threshold * threshold;
             if (toolbarMoving) {
                 Vector2 target = pointer - toolbarGrab;
                 config.EditorToolbarX = Math.Clamp(target.X, 120*s, Math.Max(120*s,width-616*s)) / width;
                 config.EditorToolbarY = Math.Clamp(target.Y, 0, Math.Max(0,height-288*s)) / height;
-            } else {
+                consumed = modDirty = true;
+            } else if (released && track.Contains(pressPosition.ToPoint()) && track.Contains(pointer.ToPoint())) {
                 config.EditorToolbarScale = MathHelper.Lerp(MinToolbarScale, MaxToolbarScale,
-                    Math.Clamp((pointer.X - toolbarSlideStart) / toolbarSlideWidth, 0f, 1f));
+                    Math.Clamp((pointer.X - track.X) / Math.Max(1, track.Width), 0f, 1f));
+                consumed = modDirty = true;
             }
-            modDirty = true;
         }
-        if (!down || released) toolbarMoving = toolbarSizing = false;
+        if (!down || released) toolbarMoving = toolbarPressed = false;
     }
 
     private void DrawToolbarAdjustment(SpriteBatch batch)
     {
-        var grip = EditorAt(10, 124, 154, 42);
-        DrawEditorSurface(batch, grip, toolbarMoving);
-        Label(batch, T("MoveEditorBar"), grip, .68f, true);
-        Label(batch, T("EditorBarSize"), EditorAt(170,124,135,42), .68f, true);
-        var rail = EditorAt(310,138,206,14);
+        Label(batch, T("EditorBarSize"), EditorAt(10,124,148,42), .68f, true);
+        var rail = EditorAt(164,138,350,14);
         float amount = Math.Clamp((MobileJoystickConfig.Instance.EditorToolbarScale - MinToolbarScale) / (MaxToolbarScale - MinToolbarScale),0f,1f);
         MobileMenuFrame.Draw(batch, Texture("EditorSliderTrack"), rail, Color.White, toolbarPixels, 6);
         int w = Math.Max(2,(int)(25 * toolbarPixels)), h = Math.Max(2,(int)(32 * toolbarPixels));

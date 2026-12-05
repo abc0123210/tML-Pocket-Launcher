@@ -34,7 +34,7 @@ internal readonly struct MobileInventoryLayout
 	public readonly int TopInset;
 	private readonly MobileInterfaceLayoutProfile profile;
 	private readonly Rectangle viewport;
-	public Rectangle SafeViewport => new(SideInset, TopInset, Math.Max(1, Width - 2 * SideInset), Math.Max(1, Height - 2 * TopInset));
+	public Rectangle SafeViewport => viewport;
 	public MobileInventoryLayout(int width, int height, int edgePadding = -1)
 		: this(width, height, edgePadding, null)
 	{
@@ -230,7 +230,7 @@ internal readonly struct MobileInventoryLayout
 		MobileInterfaceRegion.InventoryRightPanel => Right(0, 0, 460, 400),
 		MobileInterfaceRegion.InventoryItems => At(54, 4, 498, 248),
 		MobileInterfaceRegion.CoinAmmo => At(CoinColumn, CoinAmmoTop, AmmoColumn - CoinColumn + CoinAmmoSize, 194),
-		MobileInterfaceRegion.InventoryActions => new Rectangle(SideInset, TopInset, SafeViewport.Width,
+		MobileInterfaceRegion.InventoryActions => new Rectangle(SideInset, TopInset, Width - 2 * SideInset,
 			Math.Max(1, (int)MathF.Round(355 * Scale))),
 		MobileInterfaceRegion.Equipment => Right(0, 0, 460, 355),
 		MobileInterfaceRegion.Housing => At(54, 4, 498, 342),

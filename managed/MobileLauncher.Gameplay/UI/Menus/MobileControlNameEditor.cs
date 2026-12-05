@@ -12,12 +12,13 @@ public partial class MobileMenuSystem
     private MobileCustomControl namingControl;
     private int nameSession;
     private readonly ushort[] nameUnits = new ushort[64];
-    private string initialName;
+    private string initialName, editingName;
+    private int nameStart, nameEnd;
 
     [DllImport("main", EntryPoint = "tml_pocket_name_open")]
     private static extern int OpenName([MarshalAs(UnmanagedType.LPUTF8Str)] string options, int id);
     [DllImport("main", EntryPoint = "tml_pocket_name_read")]
-    private static extern int ReadName(int id, [Out] ushort[] units, out int length);
+    private static extern int ReadName(int id, [Out] ushort[] units, out int length, out int start, out int end);
     [DllImport("main", EntryPoint = "tml_pocket_name_close")]
     private static extern void CloseName(int id);
 
@@ -30,8 +31,13 @@ public partial class MobileMenuSystem
         var field = PropertyAt(panel, 134, 58, 278, 42);
         DrawPropertyRow(batch, panel, 58, 42, T("ModButtonName"));
         string fallback = MobileModKeybinds.FunctionName(key);
-        Label(batch, string.IsNullOrWhiteSpace(control.Name) ? fallback : control.Name, field, .68f, right: true);
-        if (!Hit(row) || namingControl == control) return;
+        bool editing = namingControl == control;
+        string value = editing ? editingName : control.Name;
+        bool placeholder = string.IsNullOrEmpty(value);
+        Label(batch, placeholder ? fallback : value, field, .68f, right: true,
+            color: editing && placeholder ? new Color(153, 161, 184) : Color.White,
+            selection: editing ? (placeholder ? 0 : nameStart, placeholder ? 0 : nameEnd) : null);
+        if (editing || !Hit(row)) return;
         FinishModName(true);
         float width = Math.Max(1, PlayerInput.RealScreenWidth), height = Math.Max(1, PlayerInput.RealScreenHeight);
         var options = new { value = control.Name ?? "", hint = fallback, x = field.Left / width, y = field.Top / height,
@@ -40,16 +46,20 @@ public partial class MobileMenuSystem
         string json = JsonConvert.SerializeObject(options, new JsonSerializerSettings { StringEscapeHandling = StringEscapeHandling.EscapeNonAscii });
         if (OpenName(json, ++nameSession) != 0) return;
         initialName = control.Name;
+        editingName = initialName ?? "";
+        nameStart = nameEnd = editingName.Length;
         namingControl = control;
     }
 
     private void PollModName()
     {
         if (namingControl == null) return;
-        int state = ReadName(nameSession, nameUnits, out int length);
+        int state = ReadName(nameSession, nameUnits, out int length, out int start, out int end);
         if (state == 0) return;
-        var text = System.Text.Encoding.Unicode.GetString(MemoryMarshal.AsBytes(nameUnits.AsSpan(0, length)));
-        namingControl.Name = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        nameStart = start;
+        nameEnd = end;
+        editingName = System.Text.Encoding.Unicode.GetString(MemoryMarshal.AsBytes(nameUnits.AsSpan(0, length)));
+        namingControl.Name = string.IsNullOrWhiteSpace(editingName) ? null : editingName.Trim();
         if (state == 2) FinishModName(true);
     }
 

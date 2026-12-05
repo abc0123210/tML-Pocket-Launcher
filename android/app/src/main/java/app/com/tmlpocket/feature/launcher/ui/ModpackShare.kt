@@ -108,7 +108,7 @@ internal fun ImportShareCodeDialog(ui: LauncherUi, installed: Set<String>, close
     val result = remember(raw) { if (raw.isBlank()) null else runCatching { decode(raw) } }
     val pack = result?.getOrNull()
     val missing = pack?.mods.orEmpty().filterNot { it.lowercase() in installed }
-    LauncherAlertDialog({ if (!busy) close() }, title = { Text(ui.t("输入联机模组包分享码")) }, text = {
+    LauncherAlertDialog({ if (!busy) close() }, fullScreenImport = true, title = { Text(ui.t("输入联机模组包分享码")) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(ui.t("粘贴好友发送的 TMLP1: 分享码，自动保存预设并下载缺失的工坊模组"))
             OutlinedTextField(raw, { raw = it }, Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,

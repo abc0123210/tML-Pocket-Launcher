@@ -1100,7 +1100,9 @@ UI: {
 	ImproveGamePreset: ImproveGame preset
 	TargetLockDisabled: Target lock disabled
 	TargetLockEnabled: Target lock enabled
-	TargetLockMode: Target lock mode
+	TargetLockMode: Target lock priority
+	NearestTarget: Nearest target
+	TargetNearCursor: Target nearest the cursor
 	Team: Team
 	Texture: Texture
 	TheHostLauncherIsUnavailableInThisVersion: The host launcher is unavailable in this version.

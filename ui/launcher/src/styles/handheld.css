@@ -703,10 +703,6 @@
     grid-column: 1 / -1;
     width: 100%;
   }
-  .workshop-pinned-header .workshop-five-filters {
-    /* The Terraria catalog supplies a four-column template inline. */
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)) !important;
-  }
 }
 
 @container (max-width: 23rem) {

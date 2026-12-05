@@ -84,7 +84,7 @@ internal fun LibraryImportMenu(ui: LauncherUi) {
             Text(ui.t("导入"), fontSize = 12.sp)
         }
     }
-    if (choosing) LauncherPopup({ choosing = false }) {
+    if (choosing) LauncherImportScreen({ choosing = false }) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val padding = if (maxWidth < 500.dp) 24.dp else 29.dp
             val columns = ((maxWidth - padding * 2 + 8.dp) / 153.dp).toInt().coerceIn(1,3)
@@ -139,7 +139,7 @@ internal fun LibraryImportButton(ui: LauncherUi, kind: String, label: String = "
 }
 
 @Composable
-private fun LibraryImportPicker(ui: LauncherUi, kind: String, dismiss: () -> Unit, onComplete: () -> Unit) {
+internal fun LibraryImportPicker(ui: LauncherUi, kind: String, dismiss: () -> Unit, onComplete: () -> Unit) {
     LibraryFilePicker(ui, kind, dismiss) { files, _ ->
         if (kind == "backup-import") ui.request("backups.import", files.getJSONObject(0))
         else ui.request("import", params("kind" to kind, "files" to files))
@@ -212,7 +212,8 @@ internal fun LibraryFilePicker(
     val locations = if (roots.any { it.first == "storage" }) roots + listOf("@Download" to ui.t("下载目录"), "@Documents" to ui.t("文档目录")) else roots
     val location = if (root == "storage" && path in listOf("Download", "Documents")) "@" + path else root
     var info by rememberSaveable { mutableStateOf(false) }
-    LauncherPopup(onDismissRequest = { if (!pending) onDismiss() }, kind = LauncherPopupKind.Files) {
+    val dismissPicker = { if (!pending) onDismiss() }
+    val picker: @Composable () -> Unit = {
         val label = ui.t(when (kind) {
             "terraria-steam" -> "Steam 资源 · ZIP"
             "terraria-gog" -> "GOG 安装包 · .sh"
@@ -253,7 +254,7 @@ internal fun LibraryFilePicker(
             }
             val tools: @Composable () -> Unit = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FileField(ui.t("搜索当前目录"), query, !pending, Modifier.weight(1f)) { query = it; offset = 0 }
+                    CompactInputField(ui.t("搜索当前目录"), query, !pending, Modifier.weight(1f)) { query = it; offset = 0 }
                     FileChoice(ui.t("文件排序"), sort,
                         listOf("name" to ui.t("名称"), "modified" to ui.t("最近修改"), "size" to ui.t("文件大小")), !pending) {
                         sort = it; offset = 0
@@ -335,7 +336,7 @@ internal fun LibraryFilePicker(
             }
             if (needsName) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(ui.t("文件名"), fontSize = 12.sp)
-                FileField(ui.t("导出文件名"), name, !pending, Modifier.weight(1f)) { name = it.take(128) }
+                CompactInputField(ui.t("导出文件名"), name, !pending, Modifier.weight(1f)) { name = it.take(128) }
             }
             if (pending) Text(ui.t(ui.state.libraryString("message")), fontSize = 12.sp)
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -377,6 +378,8 @@ internal fun LibraryFilePicker(
             }
         }
     }
+    if (destinationMode) LauncherPopup(dismissPicker, LauncherPopupKind.Files, picker)
+    else LauncherImportScreen(dismissPicker, picker)
 }
 
 @Composable
@@ -399,7 +402,7 @@ private fun FileChoice(label: String, value: String, choices: List<Pair<String,S
 }
 
 @Composable
-private fun FileField(label: String, value: String, enabled: Boolean, modifier: Modifier, change: (String) -> Unit) {
+internal fun CompactInputField(label: String, value: String, enabled: Boolean, modifier: Modifier, change: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     BasicTextField(value, change, modifier.height(38.dp).border(1.dp, colors.outlineVariant, RoundedCornerShape(10.dp))
         .semantics { contentDescription = label }.padding(horizontal = 10.dp), enabled = enabled, singleLine = true,

@@ -233,6 +233,7 @@ internal static class MobileTouchInput
     {
         if (touch.State == TouchLocationState.Invalid) return;
         scratchPresent.Add(touch.Id);
+        if (touch.State == TouchLocationState.Pressed) MobileTextInputSystem.PointerPressed();
         if (touch.State == TouchLocationState.Pressed && Main.hasFocus && MobileKeyboardButton.Hit(Normalized(touch.Position))
             && keyboardFingers.Add(touch.Id)) MobileTextInputSystem.ShowKeyboard();
         if (keyboardFingers.Contains(touch.Id)) {

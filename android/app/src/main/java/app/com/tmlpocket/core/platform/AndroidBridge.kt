@@ -22,7 +22,6 @@ import app.com.tmlpocket.feature.game.DiscordPresence
 import app.com.tmlpocket.feature.game.GameActivity
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
-import org.libsdl.app.SDLActivity
 
 /** Android implementation used by the CoreCLR-side JniAndroidBridge. */
 object AndroidBridge {
@@ -50,7 +49,6 @@ object AndroidBridge {
     private const val EVENT_IME_VISIBILITY = 10
     private const val EVENT_KEYBOARD_REQUEST = 11
 
-    @Volatile private var imeRequestedVisible = false
     @Volatile private var frameRate = 0
     @Volatile private var sampledAt = 0L
     @Volatile private var processPssKiB = 0
@@ -89,8 +87,6 @@ object AndroidBridge {
         }
         return processPssKiB
     }
-
-    private var lastImeVisible: Boolean? = null
 
     @Volatile private var activityReference: WeakReference<Activity>? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -133,8 +129,6 @@ object AndroidBridge {
     @JvmStatic
     fun attach(activity: Activity) {
         activityReference = WeakReference(activity)
-        imeRequestedVisible = false
-        lastImeVisible = null
         synchronized(gameStateLock) {
             startupLoading = false
             managedLoading = false
@@ -165,7 +159,6 @@ object AndroidBridge {
                 lastAppliedMode = null
             }
             activityReference = null
-            imeRequestedVisible = false
             NativeCoreClr.nativeClearBridgeActivity()
         }
     }
@@ -536,30 +529,16 @@ object AndroidBridge {
         return 0
     }
 
-    @JvmStatic fun isImeRequestedVisible(): Boolean = imeRequestedVisible
-
     @JvmStatic
     fun setImeVisible(visible: Int): Int {
-        if (currentActivity() == null) {
-            android.util.Log.e(
-                "tMLPocketIme",
-                "setImeVisible($visible) ignored: no current activity",
-            )
-            return -1
-        }
-        imeRequestedVisible = visible != 0
-        android.util.Log.i("tMLPocketIme", "setImeVisible($visible)")
-        val result =
-            if (visible != 0) {
-                if (SDLActivity.showTextInput(android.text.InputType.TYPE_CLASS_TEXT, 0, 0, 1, 1)) 0 else -1
-            } else {
-                val activity = currentActivity() ?: return -1
-                // sendCommand queues the hide on the same SDL handler as showTextInput.
-                (activity as? GameActivity)?.hideGameKeyboard() ?: return -1
-                0
+        val game = currentActivity() as? GameActivity ?: return -1
+        // Process game requests, surface taps and system IME visibility on the same thread.
+        val queued = mainHandler.post {
+            if (currentActivity() === game && !game.isFinishing && !game.isDestroyed) {
+                game.requestGameIme(visible)
             }
-        android.util.Log.i("tMLPocketIme", "setImeVisible($visible) queued result=$result")
-        return result
+        }
+        return if (queued) 0 else -1
     }
 
     @JvmStatic fun postImeCommit(text: String) = post(kind = EVENT_IME_COMMIT, text = text)
@@ -568,14 +547,8 @@ object AndroidBridge {
     fun postImeComposition(text: String) = post(kind = EVENT_IME_COMPOSITION, text = text)
 
     @JvmStatic
-    fun postImeVisibility(visible: Boolean, userDismissal: Boolean = false) {
-        if (lastImeVisible == visible && !(userDismissal && imeRequestedVisible)) return
-        val wasVisible = lastImeVisible == true
-        lastImeVisible = visible
-        val dismissed = !visible && (userDismissal || (wasVisible && imeRequestedVisible))
-        if (dismissed) imeRequestedVisible = false
-        post(kind = EVENT_IME_VISIBILITY, action = if (dismissed) 1 else 0, focused = visible)
-    }
+    fun postImeVisibility(visible: Boolean, userDismissal: Boolean) =
+        post(kind = EVENT_IME_VISIBILITY, action = if (userDismissal) 1 else 0, focused = visible)
 
     @JvmStatic
     fun hasPermission(permission: String): Boolean {

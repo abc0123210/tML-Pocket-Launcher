@@ -334,6 +334,13 @@
       ],
       "scale": 1
     },
+    "mobile.action.phone-target-locked-glyph": {
+      "displayName": "Phone Target Locked Glyph",
+      "file": "MobileControls/PhoneTargetLockedGlyph.png",
+      "category": "action",
+      "offset": [0, 0],
+      "scale": 1
+    },
     "mobile.action.phone-unbound-glyph": {
       "displayName": "Phone Unbound Glyph",
       "file": "MobileControls/PhoneUnboundGlyph.png",
@@ -856,6 +863,7 @@
     "PhoneSmartInteractGlyph": "mobile.action.phone-smart-interact-glyph",
     "PhoneSwapGlyph": "mobile.action.phone-swap-glyph",
     "PhoneTargetGlyph": "mobile.action.phone-target-glyph",
+    "PhoneTargetLockedGlyph": "mobile.action.phone-target-locked-glyph",
     "PhoneTealCircle": "mobile.surface.phone-teal-circle",
     "PhoneUnboundGlyph": "mobile.action.phone-unbound-glyph",
     "PhoneUseGlyph": "mobile.action.phone-use-glyph",

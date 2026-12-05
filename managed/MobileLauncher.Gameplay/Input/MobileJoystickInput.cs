@@ -63,7 +63,7 @@ public enum MobileControlAction
 internal readonly struct MobileControlButton
 {
 	public MobileControlButton(MobileControlAction action, string textureName, Vector2 center, float radius,
-		string id = null, bool multitouch = true, IReadOnlyList<MobileControlAction> radialActions = null, string modKeybind = null, IReadOnlyList<string> radialModKeybinds = null,
+		string id = null, IReadOnlyList<MobileControlAction> radialActions = null, string modKeybind = null, IReadOnlyList<string> radialModKeybinds = null,
 		MobileLauncherControl launcher = null, Vector2 dimensions = default, string keyboardKey = null, IReadOnlyList<string> radialKeyboardKeys = null,
 		string customTexture = null, MobileLauncherControl appearance = null, string name = null, bool? showInInventory = null)
 	{
@@ -75,7 +75,6 @@ internal readonly struct MobileControlButton
 		Center = center;
 		Radius = radius;
 		Id = id;
-		Multitouch = multitouch;
 		ShowInInventory = showInInventory;
 		RadialActions = radialActions;
 		ModKeybind = modKeybind;
@@ -99,7 +98,6 @@ internal readonly struct MobileControlButton
 
 	public string Id { get; }
 
-	public bool Multitouch { get; }
 	public bool? ShowInInventory { get; }
 
 	public IReadOnlyList<MobileControlAction> RadialActions { get; }
@@ -199,10 +197,11 @@ internal static partial class MobileJoystickInput
 	private static bool mouseWasDown;
 	private static bool waitForMouseRelease;
 	private static bool gameplayUseWasDown;
-	private static readonly MobileRadialControl Radial = new();
-	private static int radialContactThisFrame = int.MinValue;
-	internal static MobileRadialControl ActiveRadial => Radial;
-	private static bool IsRadialContact(int id) => (Radial.Active && Radial.ContactId == id) || radialContactThisFrame == id;
+	private static readonly Dictionary<int, MobileRadialControl> radialsByContact = new();
+	// Keep released contacts reserved until all input handlers have finished this frame.
+	private static readonly HashSet<int> radialContactsThisFrame = new();
+	internal static Dictionary<int, MobileRadialControl>.ValueCollection ActiveRadials => radialsByContact.Values;
+	private static bool IsRadialContact(int id) => radialsByContact.ContainsKey(id) || radialContactsThisFrame.Contains(id);
 
 	public static MobileControlLayout Layout { get; private set; }
 
@@ -213,7 +212,9 @@ internal static partial class MobileJoystickInput
 	internal static bool SmartCursorToolUseHeld => AttackHeld && AimAndUseMode && SmartCursorEnabled && !MobileWorldInteraction.UsesRightTrigger
 		&& Main.LocalPlayer.HeldItem is { IsAir: false } item && (item.pick > 0 || item.axe > 0 || item.hammer > 0);
 
-	public static Vector2 TouchAimPosition => AimOnlyWorld ? AimOnlyCursor : interactHasAim ? InteractAimPosition : BaseTouchAimPosition;
+	internal static bool AimStickAndInteractHeld => AttackHeld && AimAndUseMode && InteractHeld;
+	public static Vector2 TouchAimPosition => AimOnlyWorld ? AimOnlyCursor
+		: interactHasAim && !AimStickAndInteractHeld ? InteractAimPosition : BaseTouchAimPosition;
 	private static Vector2 BaseTouchAimPosition => touchAimPosition
 		+ (previousAimOrigin.HasValue ? MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter) - previousAimOrigin.Value : Vector2.Zero);
 
@@ -256,8 +257,7 @@ internal static partial class MobileJoystickInput
 	public static IReadOnlyList<MobileTouchContact> ActiveContacts => Contacts;
 
 	public static bool IsActionDown(MobileControlAction action) => CurrentActions.Contains(action);
-	internal static bool ItemUseControlHeld => AttackHeld && AimAndUseMode || IsActionDown(MobileControlAction.UseItem)
-		|| IsActionDown(MobileControlAction.SwapUseInteract) && !MobileWorldInteraction.UsesRightTrigger;
+	internal static bool ItemUseControlHeld => MobileWorldInteraction.LeftControlHeld;
 	internal static bool CanUseWorldItem => EnabledThisFrame && !Main.mapFullscreen && !Main.ingameOptionsWindow
 		&& !Main.inFancyUI && Main.LocalPlayer.talkNPC < 0 && !MobileChatSystem.IsOpen && !Main.drawingPlayerChat
 		&& (Main.playerInventory ? InventoryGameplayControls && MobileInventorySystem.AllowsWorldItem : Main.mouseItem.IsAir);
@@ -283,8 +283,8 @@ internal static partial class MobileJoystickInput
 		lastStickGrappleDirection = null;
 		pendingGrappleDirection = null;
 		grappleContactThisFrame = int.MinValue;
-		Radial.Reset();
-		radialContactThisFrame = int.MinValue;
+		radialsByContact.Clear();
+		radialContactsThisFrame.Clear();
 		Contacts.Clear();
 		touchFingerIds.Clear();
 		currentTouchFingerIds.Clear();
@@ -308,8 +308,7 @@ internal static partial class MobileJoystickInput
 		mouseWasDown = false;
 		waitForMouseRelease = true;
 		ResetTouchAim();
-		LockOnHelper.ForceUsability = false;
-		if (!Main.dedServ) LockOnHelper.Toggle(forceOff: true);
+		MobileTargetLock.Reset();
 	}
 
 	private static readonly HashSet<MobileControlAction> lowerHudActions = new() {
@@ -403,7 +402,7 @@ internal static partial class MobileJoystickInput
 		AttackHeld = false;
 		AttackKnobOffset = Vector2.Zero;
 		HasAnyControlTouch = false;
-		radialContactThisFrame = int.MinValue;
+		radialContactsThisFrame.Clear();
 
 		if (!EnabledThisFrame) {
 			pendingAimTap = null;
@@ -416,18 +415,15 @@ internal static partial class MobileJoystickInput
 			lastStickGrappleDirection = null;
 			pendingGrappleDirection = null;
 			grappleContactThisFrame = int.MinValue;
-			Radial.Reset();
+			radialsByContact.Clear();
 			if (Main.hasFocus && config?.EnableMobileControls == true && (config.UseMobileInventory && Main.playerInventory || MobileChatSystem.IsOpen || Main.drawingPlayerChat) && !Main.gameMenu && !Main.dedServ && !Main.ingameOptionsWindow && !Main.inFancyUI)
 				ReadTouchContacts(config);
 			MobileChatSystem.UpdateInput();
 			joystickFingerId = int.MinValue;
 			attackFingerId = int.MinValue;
 			ResetTouchAim();
-			LockOnHelper.ForceUsability = false;
 			return;
 		}
-
-		LockOnHelper.ForceUsability = TargetLockEnabled;
 
 		Layout = CreateLayout(config);
 		ReadTouchContacts(config);
@@ -530,7 +526,7 @@ internal static partial class MobileJoystickInput
 		MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance);
 		for (int i = 0; i < 10; i++) {
 			Rectangle slot = hotbar.GetSlot(i);
-			if (slot.Contains(contact.Position.ToPoint()) && !MobileControlAvoidance.Obscures(slot)) {
+			if (slot.Contains(contact.Position.ToPoint())) {
 				return true;
 			}
 		}
@@ -591,7 +587,7 @@ internal static partial class MobileJoystickInput
 			}
 			for (int i = 0; i < 10; i++) {
 				Rectangle slot = hotbar.GetSlot(i);
-				if (slot.Contains(contact.Position.ToPoint()) && !MobileControlAvoidance.Obscures(slot)) {
+				if (slot.Contains(contact.Position.ToPoint())) {
 					Main.LocalPlayer.selectedItem = i;
 					HasAnyControlTouch = true;
 					break;
@@ -664,7 +660,6 @@ internal static partial class MobileJoystickInput
 				|| !assignedStick && MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) {
 				continue;
 			}
-			if (IsBlockedByExclusiveControl(contact.Id)) continue;
 
 			if (contact.Id == joystickFingerId) {
 				joystickStillDown = IsStickAvailable(activeMoveStick);
@@ -690,8 +685,7 @@ internal static partial class MobileJoystickInput
 			}
 
 			if (contact.State != TouchLocationState.Pressed || IsRadialContact(contact.Id) || IsGrappleContact(contact.Id) || IsInteractContact(contact.Id) || contact.Id == joystickFingerId || contact.Id == attackFingerId
-				|| MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)
-				|| IsBlockedByExclusiveControl(contact.Id)) continue;
+				|| MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) continue;
 
 			foreach (MobileControlStick stick in Layout.Sticks) {
                 if (!IsStickAvailable(stick) || Vector2.DistanceSquared(contact.Position, stick.Center) > stick.Radius * stick.Radius) continue;
@@ -795,47 +789,43 @@ internal static partial class MobileJoystickInput
 
 	private static void UpdateRadialControls()
 	{
-		if (Radial.Active && !IsButtonAvailable(Radial.Button)) Radial.Reset();
-		if (Radial.Active) {
-			bool found = false;
-			foreach (MobileTouchContact contact in Contacts) {
-				if (contact.Id != Radial.ContactId) continue;
-				found = true;
-				radialContactThisFrame = contact.Id;
-				var radialButton = Radial.Button;
-				int slot = Math.Abs(contact.Position.Y - radialButton.Center.Y) >= Math.Abs(contact.Position.X - radialButton.Center.X)
-					? contact.Position.Y < radialButton.Center.Y ? 0 : 2 : contact.Position.X > radialButton.Center.X ? 1 : 3;
-				MobileControlAction? committed = Radial.Update(contact);
-				if (committed == MobileControlAction.ModKeybind && radialButton.RadialModKeybinds?.Count > slot)
-					MobileModKeybinds.Hold(radialButton.RadialModKeybinds[slot]);
-				if (committed == MobileControlAction.KeyboardKey && radialButton.RadialKeyboardKeys?.Count > slot)
-					MobileKeyboardBindings.Hold(radialButton.RadialKeyboardKeys[slot]);
+		foreach (MobileTouchContact contact in Contacts) {
+			if (radialsByContact.TryGetValue(contact.Id, out var radial)) {
+				radialContactsThisFrame.Add(contact.Id);
+				var button = radial.Button;
+				if (!IsButtonAvailable(button)) {
+					radialsByContact.Remove(contact.Id);
+					continue;
+				}
+				var committed = radial.Update(contact, out int slot);
+				if (committed == MobileControlAction.ModKeybind && button.RadialModKeybinds?.Count > slot)
+					MobileModKeybinds.Hold(button.RadialModKeybinds[slot]);
+				if (committed == MobileControlAction.KeyboardKey && button.RadialKeyboardKeys?.Count > slot)
+					MobileKeyboardBindings.Hold(button.RadialKeyboardKeys[slot]);
 				if (committed.HasValue) CurrentActions.Add(committed.Value);
+				if (!radial.Active) radialsByContact.Remove(contact.Id);
+				else if (button.Action == MobileControlAction.Zoom && radial.Selection.HasValue)
+					CurrentActions.Add(radial.Selection.Value);
+				continue;
+			}
+
+			if (contact.State != TouchLocationState.Pressed || IsRadialContact(contact.Id) || IsGrappleContact(contact.Id) || IsInteractContact(contact.Id)
+				|| contact.Id == joystickFingerId || contact.Id == attackFingerId
+				|| MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) continue;
+			foreach (MobileControlButton button in Layout.Buttons) {
+				if (button.Action is not (MobileControlAction.QuickPotions or MobileControlAction.Zoom or MobileControlAction.RadialMenu)
+					|| !IsButtonAvailable(button) || !button.Contains(contact.Position)) continue;
+				radial = new MobileRadialControl();
+				radial.Begin(button, contact);
+				radialsByContact.Add(contact.Id, radial);
+				radialContactsThisFrame.Add(contact.Id);
 				break;
 			}
-			if (!found) Radial.Reset();
 		}
-		if (!Radial.Active) {
-			foreach (MobileTouchContact contact in Contacts) {
-				if (contact.State != TouchLocationState.Pressed || IsRadialContact(contact.Id) || IsGrappleContact(contact.Id) || IsInteractContact(contact.Id)
-					|| contact.Id == joystickFingerId || contact.Id == attackFingerId
-					|| MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) continue;
-				foreach (MobileControlButton button in Layout.Buttons) {
-					if (button.Action is not (MobileControlAction.QuickPotions or MobileControlAction.Zoom or MobileControlAction.RadialMenu)
-						|| !IsButtonAvailable(button) || !button.Contains(contact.Position)
-						|| !CanActivateCustomButton(button, contact)) continue;
-					Radial.Begin(button, contact);
-					radialContactThisFrame = contact.Id;
-					break;
-				}
-				if (Radial.Active) break;
-			}
-		}
-		if (Radial.Active) {
-			HasAnyControlTouch = true;
-			if (Radial.Button.Action == MobileControlAction.Zoom && Radial.Selection.HasValue) CurrentActions.Add(Radial.Selection.Value);
-		}
-		if (radialContactThisFrame != int.MinValue) HasAnyControlTouch = true;
+		// Missing contacts cancel silently. Dictionary.Remove preserves enumerators on .NET 10.
+		foreach (int id in radialsByContact.Keys)
+			if (!radialContactsThisFrame.Contains(id)) radialsByContact.Remove(id);
+		if (radialContactsThisFrame.Count > 0) HasAnyControlTouch = true;
 	}
 
 	private static void UpdateButtonActions()
@@ -860,7 +850,6 @@ internal static partial class MobileJoystickInput
 				if (!IsButtonAvailable(button) || !button.Contains(contact.Position)) {
 					continue;
 				}
-				if (!CanActivateCustomButton(button, contact)) continue;
 
 				CurrentActions.Add(button.Action);
 				if (button.Action == MobileControlAction.ModKeybind) MobileModKeybinds.Hold(button.ModKeybind);
@@ -874,39 +863,6 @@ internal static partial class MobileJoystickInput
 				PressedActions.Add(action);
 			}
 		}
-	}
-
-	private static bool CanActivateCustomButton(MobileControlButton button, MobileTouchContact contact)
-	{
-		if (button.Id == null) return true;
-		foreach (MobileTouchContact other in Contacts) {
-			if (other.Id == contact.Id || other.IsReleased || MobileInventorySystem.BlocksControl(other.Position)
-				|| MobileInventorySystem.OwnsContact(other.Id) || !TouchesAnyControl(other)) continue;
-			if (!button.Multitouch || IsExclusiveButtonTouch(other.Id)) return false;
-		}
-		return true;
-	}
-
-	private static bool IsBlockedByExclusiveControl(int contactId)
-	{
-		foreach (MobileTouchContact other in Contacts) {
-			if (other.Id != contactId && !other.IsReleased && IsExclusiveButtonTouch(other.Id)) return true;
-		}
-		return false;
-	}
-
-	private static bool IsExclusiveButtonTouch(int contactId)
-	{
-		if (Grapple.Active && Grapple.ContactId == contactId && Grapple.Button.Id != null && !Grapple.Button.Multitouch) return true;
-		if (InteractHeld && interactFingerId == contactId && interactButton.Id != null && !interactButton.Multitouch) return true;
-		foreach (MobileTouchContact contact in Contacts) {
-			if (contact.Id != contactId || contact.IsReleased) continue;
-			foreach (MobileControlButton button in Layout.Buttons) {
-				if (button.Id != null && !button.Multitouch && button.Action != MobileControlAction.Unbound
-					&& IsButtonAvailable(button) && button.Contains(contact.Position)) return true;
-			}
-		}
-		return false;
 	}
 
     private static bool TouchesStick(MobileTouchContact contact)
@@ -935,7 +891,7 @@ internal static partial class MobileJoystickInput
         // Held projectiles (including InnoVault ranged weapons) read the native
         // trigger directly, after SetControls. Keep it down for the entire drag
         // without synthesizing Main.mouseLeft, which would also click UI.
-        bool use = CanUseWorldItem && !MobileWorldInteraction.UsesRightTrigger
+        bool use = CanUseWorldItem && (!MobileWorldInteraction.UsesRightTrigger || MobileWorldInteraction.ControlMouseChord)
             && (MobileWorldInteraction.DirectUseHeld || MobileInventorySystem.WorldLeftUseHeld || ItemUseControlHeld);
         if (use) {
             PlayerInput.Triggers.Current.MouseLeft = true;
@@ -1023,15 +979,8 @@ internal static partial class MobileJoystickInput
 
 		if (WasActionPressed(MobileControlAction.TargetLockToggle)) {
 			TargetLockEnabled = !TargetLockEnabled;
-			LockOnHelper.ForceUsability = TargetLockEnabled;
-			if (TargetLockEnabled) {
-				LockOnHelper.Toggle();
-				ShowStatusText(MobileSettingsCatalog.Text("TargetLockEnabled"));
-			}
-			else {
-				LockOnHelper.Toggle(forceOff: true);
-				ShowStatusText(MobileSettingsCatalog.Text("TargetLockDisabled"));
-			}
+			if (!TargetLockEnabled) MobileTargetLock.Release();
+			ShowStatusText(MobileSettingsCatalog.Text(TargetLockEnabled ? "TargetLockEnabled" : "TargetLockDisabled"));
 
 			SoundEngine.PlaySound(SoundID.MenuTick);
 		}
@@ -1046,7 +995,7 @@ internal static partial class MobileJoystickInput
 			MobileChatSystem.Toggle();
 		}
 
-		if (WasActionPressed(MobileControlAction.CycleUseProfile)) LockOnHelper.CycleUseModes();
+		if (WasActionPressed(MobileControlAction.CycleUseProfile)) CycleTargetLockPriority();
 		if (WasActionPressed(MobileControlAction.Loadout1)) player.TrySwitchingLoadout(0);
 		if (WasActionPressed(MobileControlAction.Loadout2)) player.TrySwitchingLoadout(1);
 		if (WasActionPressed(MobileControlAction.Loadout3)) player.TrySwitchingLoadout(2);
@@ -1057,6 +1006,21 @@ internal static partial class MobileJoystickInput
 	{
 		StatusText = text;
 		statusTextTime = StatusTextFrames;
+	}
+
+	private static void CycleTargetLockPriority()
+	{
+		var config = MobileJoystickConfig.Instance;
+		var previous = config.TargetLockPriority;
+		config.TargetLockPriority = previous == MobileTargetLockPriority.Nearest ? MobileTargetLockPriority.NearCursor : MobileTargetLockPriority.Nearest;
+		try { config.SaveFromMobileMenu(); }
+		catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException) {
+			config.TargetLockPriority = previous;
+			MobileControlsSession.Logger.Warn("Unable to save target lock priority", error);
+			ShowStatusText(MobileSettingsCatalog.Text("UnableToSaveSettings"));
+			return;
+		}
+		ShowStatusText(MobileSettingsCatalog.Text(config.TargetLockPriority == MobileTargetLockPriority.Nearest ? "NearestTarget" : "TargetNearCursor"));
 	}
 
 	private static void TogglePointerMode()

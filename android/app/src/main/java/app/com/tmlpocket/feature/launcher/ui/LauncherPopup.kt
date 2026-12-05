@@ -84,6 +84,7 @@ internal fun LauncherPopupHost(preferences: JSONObject, content: @Composable () 
                 val radiusPx = with(LocalDensity.current) { 4.dp.roundToPx() }
                 val window = (view.parent as? DialogWindowProvider)?.window
                 DisposableEffect(window, liquid, radiusPx) {
+                    window?.let(::applyLauncherImmersiveMode)
                     window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                     window?.setWindowAnimations(0)
                     if (window != null && android.os.Build.VERSION.SDK_INT >= 31 && liquid) {
@@ -92,7 +93,12 @@ internal fun LauncherPopupHost(preferences: JSONObject, content: @Composable () 
                     } else window?.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     onDispose {}
                 }
-                BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding().imePadding()) {
+                val cutout = WindowInsets.displayCutout.asPaddingValues()
+                val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+                val sideInset = maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
+                val safeInsets = WindowInsets(left = sideInset, right = sideInset,
+                    top = cutout.calculateTopPadding(), bottom = cutout.calculateBottomPadding()).union(WindowInsets.ime)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
                     dialogs.forEach { entry ->
                         key(entry) {
                             val compact = maxWidth <= 480.dp
@@ -103,38 +109,41 @@ internal fun LauncherPopupHost(preferences: JSONObject, content: @Composable () 
                                 .background(Color(0x70080b12)).clickable(
                                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                                     enabled = top, onClick = { entry.dismiss.value() }))
-                            val position = when {
-                                !sheet || entry.kind == LauncherPopupKind.Files -> Alignment.Center
-                                compact -> Alignment.BottomCenter
-                                else -> Alignment.CenterEnd
-                            }
-                            val gap = if (compact) 24.dp else 32.dp
-                            val portrait = maxWidth < maxHeight
-                            val dimensions = when (entry.kind) {
-                                LauncherPopupKind.Modal -> Modifier.width(minOf(540.dp, (maxWidth - gap).coerceAtLeast(1.dp)))
-                                    .heightIn(max = (maxHeight - gap).coerceAtLeast(1.dp))
-                                LauncherPopupKind.Sheet -> if (compact) Modifier.fillMaxWidth().fillMaxHeight(.94f)
-                                    else Modifier.width(minOf(490.dp,maxWidth)).fillMaxHeight()
-                                LauncherPopupKind.Files, LauncherPopupKind.FullScreen -> Modifier.fillMaxSize()
-                                LauncherPopupKind.Gog -> Modifier.size(
-                                    minOf(maxWidth * if (portrait) .92f else .55f, if (portrait) 520.dp else 620.dp),
-                                    minOf(maxHeight * if (portrait) .78f else .80f, if (portrait) 680.dp else 620.dp))
-                            }
-                            val radius = when (entry.kind) {
-                                LauncherPopupKind.Files, LauncherPopupKind.FullScreen -> 0.dp
-                                else -> if (liquid) 28.dp else if (preferences.optString("themeStyle","tml") == "tml") 6.dp else if (compact) 20.dp else 24.dp
-                            }
-                            val pivot = if (!sheet) TransformOrigin.Center else if (compact) TransformOrigin(.5f,1f) else TransformOrigin(1f,.5f)
-                            val shape = if (liquid && radius > 0.dp) GlassSquircleShape(radius) else androidx.compose.foundation.shape.RoundedCornerShape(radius)
-                            val surface = if (liquid) Modifier.launcherGlass(GlassRole.Popup, radius)
-                                else Modifier.background(MaterialTheme.colorScheme.surface, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                            Box(Modifier.align(position).then(if (liquid && entry.kind == LauncherPopupKind.Sheet) Modifier.padding(10.dp) else Modifier).then(dimensions).popupTransform(motion, pivot)
-                                .clip(shape).then(surface).blockPopupInput(!top)
-                                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
-                                CompositionLocalProvider(entry.locals.value) {
-                                    CompositionLocalProvider(LocalView provides view, LocalFocusManager provides focus,
-                                        LocalInputModeManager provides inputMode, LocalSoftwareKeyboardController provides keyboard,
-                                        LocalWindowInfo provides windowInfo, ParentPopup provides entry) { entry.body.value() }
+                            BoxWithConstraints(Modifier.matchParentSize().windowInsetsPadding(safeInsets)) {
+                                val position = when {
+                                    !sheet || entry.kind == LauncherPopupKind.Files -> Alignment.Center
+                                    compact -> Alignment.BottomCenter
+                                    else -> Alignment.CenterEnd
+                                }
+                                val gap = if (compact) 24.dp else 32.dp
+                                val portrait = maxWidth < maxHeight
+                                val dimensions = when (entry.kind) {
+                                    LauncherPopupKind.Modal -> Modifier.width(minOf(540.dp, (maxWidth - gap).coerceAtLeast(1.dp)))
+                                        .heightIn(max = (maxHeight - gap).coerceAtLeast(1.dp))
+                                    LauncherPopupKind.Sheet -> if (compact) Modifier.fillMaxWidth().fillMaxHeight(.94f)
+                                        else Modifier.width(minOf(490.dp,maxWidth)).fillMaxHeight()
+                                    LauncherPopupKind.Files, LauncherPopupKind.FullScreen -> Modifier.fillMaxSize()
+                                    LauncherPopupKind.Gog -> Modifier.size(
+                                        minOf(maxWidth * if (portrait) .92f else .55f, if (portrait) 520.dp else 620.dp),
+                                        minOf(maxHeight * if (portrait) .78f else .80f, if (portrait) 680.dp else 620.dp))
+                                }
+                                val radius = when (entry.kind) {
+                                    LauncherPopupKind.Files, LauncherPopupKind.FullScreen -> 0.dp
+                                    else -> if (liquid) 28.dp else if (preferences.optString("themeStyle","tml") == "tml") 6.dp else if (compact) 20.dp else 24.dp
+                                }
+                                val pivot = if (!sheet) TransformOrigin.Center else if (compact) TransformOrigin(.5f,1f) else TransformOrigin(1f,.5f)
+                                val shape = if (liquid && radius > 0.dp) GlassSquircleShape(radius)
+                                    else androidx.compose.foundation.shape.RoundedCornerShape(radius)
+                                val surface = if (liquid) Modifier.launcherGlass(GlassRole.Popup, radius)
+                                    else Modifier.background(MaterialTheme.colorScheme.surface, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                                Box(Modifier.align(position).then(if (liquid && entry.kind == LauncherPopupKind.Sheet) Modifier.padding(10.dp) else Modifier).then(dimensions).popupTransform(motion, pivot)
+                                    .clip(shape).then(surface).blockPopupInput(!top)
+                                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                                    CompositionLocalProvider(entry.locals.value) {
+                                        CompositionLocalProvider(LocalView provides view, LocalFocusManager provides focus,
+                                            LocalInputModeManager provides inputMode, LocalSoftwareKeyboardController provides keyboard,
+                                            LocalWindowInfo provides windowInfo, ParentPopup provides entry) { entry.body.value() }
+                                    }
                                 }
                             }
                         }
@@ -160,6 +169,16 @@ internal fun LauncherPopup(onDismissRequest: () -> Unit, kind: LauncherPopupKind
     }
 }
 
+// Render imports in the immersive Activity window, not in a separate dialog window.
+@Composable
+internal fun LauncherImportScreen(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    LauncherPopup(onDismissRequest, LauncherPopupKind.FullScreen) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Box(Modifier.fillMaxSize().displayCutoutPadding().imePadding()) { content() }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LauncherAlertDialog(
@@ -167,8 +186,9 @@ internal fun LauncherAlertDialog(
     modifier: Modifier = Modifier, dismissButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null, title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    fullScreenImport: Boolean = false,
 ) {
-    LauncherPopup(onDismissRequest) {
+    val body: @Composable () -> Unit = {
         val padding = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 480) 22.dp else 27.dp
         Column(modifier.fillMaxWidth().padding(padding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -188,6 +208,7 @@ internal fun LauncherAlertDialog(
             }
         }
     }
+    if (fullScreenImport) LauncherImportScreen(onDismissRequest, body) else LauncherPopup(onDismissRequest, content = body)
 }
 
 private data class PopupPose(val alpha: Float = 1f, val sx: Float = 1f, val sy: Float = 1f,

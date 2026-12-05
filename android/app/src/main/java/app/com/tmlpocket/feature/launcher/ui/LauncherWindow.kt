@@ -85,7 +85,7 @@ internal fun LauncherWindow(ui: LauncherUi) {
     var help by rememberSaveable { mutableStateOf(false) }
     var news by rememberSaveable { mutableStateOf(false) }
     var homeTab by rememberSaveable { mutableStateOf("dashboard") }
-    val visiblePage = if (ui.page == "gog") ui.pages.getOrNull(ui.pages.lastIndex - 1) ?: "games" else ui.page
+    val visiblePage = ui.page
     BackHandler { if (ui.pages.size > 1) ui.back() else exit = true }
     if (exit) LauncherAlertDialog(onDismissRequest = { exit = false },title = { Text(ui.t("退出启动器")) },
         text = { if (ui.state.optBoolean("busy")) Text(ui.t("关闭启动器会取消当前操作，请在下载与任务中先完成或取消。")) },
@@ -144,7 +144,20 @@ internal fun LauncherWindow(ui: LauncherUi) {
                     Text(ui.t(if (resource != null) "下载 - " + resource.second else if (visiblePage == "mods" || visiblePage == "textures") "模组" else destinations[visiblePage].orEmpty()),Modifier.widthIn(max = 170.dp),style = if (liquid) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                     if (visiblePage == "home" && LocalLauncherSkin.current == "tml") Image(painterResource(R.drawable.launcher_wordmark),null,Modifier.padding(horizontal = 8.dp).width(if (portrait) 112.dp else 82.dp).height(if (portrait) 20.dp else 16.dp))
-                    Box((if (liquid && portrait) Modifier.width(10.dp) else Modifier.weight(1f)).padding(start = if (portrait) 0.dp else 20.dp),contentAlignment = if (liquid || visiblePage in setOf("settings","mods","textures")) Alignment.Center else Alignment.CenterStart) { if (!portrait && visiblePage != "games") LauncherTabs(labels,selected,select,visiblePage in setOf("mods","textures")) }
+                    if (visiblePage == "games") {
+                        Row(Modifier.weight(1f).padding(horizontal = 4.dp).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(if (liquid) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            labels.forEach { (id, label) ->
+                                LibrarySurfaceButton(label, selected == id, onClick = { select(id) },
+                                    modifier = Modifier.widthIn(min = if (id == "terraria") 88.dp else 112.dp).height(38.dp))
+                            }
+                        }
+                    } else {
+                        Box((if (liquid && portrait) Modifier.width(10.dp) else Modifier.weight(1f)).padding(start = if (portrait) 0.dp else 20.dp),
+                            contentAlignment = if (liquid || visiblePage in setOf("settings","mods","textures")) Alignment.Center else Alignment.CenterStart) {
+                            if (!portrait) LauncherTabs(labels,selected,select,visiblePage in setOf("mods","textures"))
+                        }
+                    }
                     if (liquid && (visiblePage == "mods" || visiblePage == "textures")) {
                         LibraryImportMenu(ui)
                         Spacer(Modifier.width(8.dp))
@@ -206,7 +219,7 @@ internal fun LauncherWindow(ui: LauncherUi) {
                             when (route) {
                                 "home" -> HomeDashboard(ui,homeTab,portrait)
                                 "games","instances","versions","installed-versions","mods","textures","packs","backups","files","patches" -> LibraryPage(route,ui)
-                                "steam","workshop","workshop-resources","downloads" -> StorePage(route,ui)
+                                "steam","gog","workshop","workshop-resources","downloads" -> StorePage(route,ui)
                                 "settings" -> SettingsWorkspace(ui) { SettingsPage("settings",ui) }
                                 "controls" -> ControlsPage(ui)
                                 else -> SettingsPage(route,ui)
@@ -241,22 +254,12 @@ internal fun LauncherWindow(ui: LauncherUi) {
                     }
                 } else {
                     topBarContent(Modifier)
-                    if (visiblePage == "games") {
-                        Row(Modifier.fillMaxWidth().padding(start = if (portrait) 14.dp else 20.dp,top = if (portrait) 8.dp else 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(if (liquid) 8.dp else 4.dp)) {
-                            labels.forEach { (id,label) ->
-                                LibrarySurfaceButton(label,selected == id,onClick = { select(id) },
-                                    modifier = Modifier.widthIn(min = if (id == "terraria") 88.dp else 112.dp).height(38.dp))
-                            }
-                        }
-                    }
                     pageBody(Modifier.weight(1f))
                 }
                 if (visiblePage == "home") LaunchDock(ui,portrait)
                 if (portrait) LauncherRail(ui,visiblePage,true)
             }
         }
-        if (ui.page == "gog") StorePage("gog",ui)
         val ms = if (LocalLauncherMotion.current) 180 else 0
         var toastText by remember { mutableStateOf("") }
         LaunchedEffect(ui.toast) { if (ui.toast.isNotEmpty()) toastText = ui.toast }
@@ -277,7 +280,7 @@ internal fun LauncherWindow(ui: LauncherUi) {
 private fun LauncherRail(ui: LauncherUi, page: String, horizontal: Boolean) {
     val resources = resourceRail.any { it.first == page }
     val destinations = if (resources) resourceRail else mainRail
-    val active = when (page) { "steam","instances" -> "games"; "textures" -> "mods"; "about","storage","logs","backups","patches","files" -> "settings"; else -> page }
+    val active = when (page) { "steam","gog","instances" -> "games"; "textures" -> "mods"; "about","storage","logs","backups","patches","files" -> "settings"; else -> page }
     val bounds = remember(resources) { mutableStateMapOf<String, Rect>() }
     val input = remember { MutableInteractionSource() }
     val liquid = LocalLauncherSkin.current == "liquid"

@@ -43,6 +43,10 @@ internal fun StorePage(page: String, ui: LauncherUi) {
         StoreDownloadsPage(ui)
         return
     }
+    if (page == "gog") {
+        GogStorePage(ui)
+        return
+    }
     var status by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
@@ -68,16 +72,52 @@ internal fun StorePage(page: String, ui: LauncherUi) {
         }
         return
     }
-    if (page == "gog") {
-        StoreDialog(ui, ui.t("GOG 登录与下载"), ui::back, gog = true) {
-            Text(
-                ui.t("登录拥有 Terraria 的账户，下载并校验游戏资源。安装时保留现有模组与存档。"),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (error.isNotBlank()) Text(ui.t(error), color = MaterialTheme.colorScheme.error)
-            GogAccount(ui, status?.optJSONObject("gog")) { revision++ }
+    SteamSurface { SteamAccount(ui, status?.optJSONObject("steam"), error) { revision++ } }
+}
+
+@Composable
+private fun GogStorePage(ui: LauncherUi) {
+    var account by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf("") }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ui, attempt) {
+        error = ""
+        try {
+            val current = (ui.request("store.status") as JSONObject).getJSONObject("gog")
+            if (current.optString("phase") == "ready") {
+                account = current
+            } else {
+                val result = ui.request("store.gog.authorize")
+                if (result == false) ui.back() else account = result as JSONObject
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "GOG 授权失败"
         }
-    } else SteamSurface { SteamAccount(ui, status?.optJSONObject("steam"), error) { revision++ } }
+    }
+    Surface(
+        modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center).widthIn(max = 440.dp),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column {
+            Row(Modifier.fillMaxWidth().background(Color(0xff392647)).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.library_gog_brand), null, Modifier.size(26.dp), tint = Color.White)
+                Text(ui.t(if (account == null) "账户登录" else "已连接"), color = Color.White)
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                when {
+                    error.isNotEmpty() -> {
+                        Text(ui.t(error), color = MaterialTheme.colorScheme.error)
+                        StoreAction(primary = true, onClick = { attempt++ }) { Text(ui.t("打开 GOG 官方登录")) }
+                    }
+                    account != null -> GogAccount(ui, account, ui::back)
+                    else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -485,30 +525,12 @@ private fun GogAccount(ui: LauncherUi, account: JSONObject?, refresh: () -> Unit
             loading = false
         }
     }
-    val portrait =
-        LocalConfiguration.current.screenWidthDp < LocalConfiguration.current.screenHeightDp
-    val screen = LocalConfiguration.current
-    val run: (String) -> Unit = { method ->
+    val logout: () -> Unit = {
         pending = true
         scope.launch {
             try {
                 error = ""
-                val args =
-                    if (method == "store.gog.authorize")
-                        params(
-                            "widthFraction" to
-                                minOf(
-                                    if (portrait) .92 else .55,
-                                    (if (portrait) 520.0 else 620.0) / screen.screenWidthDp,
-                                ),
-                            "heightFraction" to
-                                minOf(
-                                    if (portrait) .78 else .80,
-                                    (if (portrait) 680.0 else 620.0) / screen.screenHeightDp,
-                                ),
-                        )
-                    else JSONObject()
-                ui.request(method, args)
+                ui.request("store.gog.logout")
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -525,10 +547,6 @@ private fun GogAccount(ui: LauncherUi, account: JSONObject?, refresh: () -> Unit
     )
     Text(ui.t(account?.optString("message") ?: "正在准备商店连接…"))
     if (error.isNotBlank()) Text(ui.t(error), color = MaterialTheme.colorScheme.error)
-    if (!ready)
-        StoreAction(primary = true, onClick = { run("store.gog.authorize") }, enabled = !pending) {
-            Text(ui.t("打开 GOG 官方登录"))
-        }
     if (ready) Text(ui.t(if (owned) "拥有 Terraria" else "未拥有游戏"))
     if (ready && owned) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -570,7 +588,7 @@ private fun GogAccount(ui: LauncherUi, account: JSONObject?, refresh: () -> Unit
     }
     if (ready || account?.optString("phase") == "error") {
         StoreAction(
-            onClick = { run("store.gog.logout") },
+            onClick = logout,
             enabled = !pending && !ui.state.optBoolean("busy"),
         ) {
             Text(ui.t("退出登录"))

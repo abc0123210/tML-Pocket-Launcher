@@ -95,6 +95,7 @@ internal static class LauncherControlArtwork
 				if (MobileInteractionArtwork.DrawTarget(batch, center, radius * 1.35f, color)) break;
 				goto case MobileControlAction.Grapple;
 			case MobileControlAction.Grapple:
+			case MobileControlAction.TargetLockToggle when MobileJoystickInput.TargetLockEnabled:
 			case MobileControlAction.MouseMiddle:
 			case MobileControlAction.MouseLeftAndRight:
 				MobileControlArtwork.DrawActionIcon(batch, button.Action, center, radius * 1.35f, color);
@@ -131,7 +132,9 @@ internal static class LauncherControlArtwork
 		var font = FontAssets.MouseText.Value;
 		var key = new ModLabelKey(text, (int)MathF.Round(size.X), (int)MathF.Round(size.Y));
 		if (!modLabelCache.TryGetValue(key, out FittedModLabel cached)) {
-			Vector2 area = size * .90f;
+			// Keep even a two-line label inside the inscribed square of a round key.
+			// Reserve a pixel on each side for the text outline.
+			Vector2 area = Vector2.Max(Vector2.One, size * .70f - new Vector2(2f));
 			float Fit(Vector2 measure) => Math.Min(area.X / Math.Max(1, measure.X), area.Y / Math.Max(1, measure.Y));
 			Vector2 measure = font.MeasureString(text);
 			float scale = Fit(measure);
@@ -172,10 +175,15 @@ internal static class LauncherControlArtwork
 		if (selected) color = Color.White;
 		Vector2 center = button.Center;
 		float rotation = data.Number("rotation");
-		bool custom = !data.Flag("paintOverTexture") && CustomControlTextures.Draw(batch, button.CustomTexture, center, dimensions, held || toggled ? Color.White : color, rotation);
+		bool showLockedTarget = data.Type == "button" && MobileJoystickInput.TargetLockEnabled
+			&& (button.Action == MobileControlAction.TargetLockToggle || data.String("keycode") is "ACTION_TargetLockToggle" or "TRIGGER_LockOn");
+		bool custom = !showLockedTarget && !data.Flag("paintOverTexture")
+			&& CustomControlTextures.Draw(batch, button.CustomTexture, center, dimensions, held || toggled ? Color.White : color, rotation);
 		if (!custom && data.Type != "joystick")
 			Sprite(batch, SurfaceFor(data, dimensions, pressed: held || toggled).Texture, center, dimensions, rotation, color);
-		if (!custom && mouseBinding) {
+		if (showLockedTarget)
+			MobileControlArtwork.DrawActionIcon(batch, MobileControlAction.TargetLockToggle, center, Math.Min(dimensions.X, dimensions.Y) * .675f, color);
+		else if (!custom && mouseBinding) {
 			var action = data.String("keycode") == "ACTION_MouseLeftAndRight" ? MobileControlAction.MouseLeftAndRight : MobileControlAction.MouseMiddle;
 			MobileControlArtwork.DrawActionIcon(batch, action, center, Math.Min(dimensions.X, dimensions.Y) * .72f, color);
 		}
@@ -218,7 +226,7 @@ internal static class LauncherControlArtwork
 				}
 			}
 		}
-		string text = data.Type == "button" && !mouseBinding ? data.String("name") : "";
+		string text = data.Type == "button" && !mouseBinding && !showLockedTarget ? data.String("name") : "";
 		if (!hideLabel && !custom && !string.IsNullOrWhiteSpace(text))
 			Label(batch, text, center, dimensions * .8f, RalControlStyle.Paint(ColorValue(data.Data, "textColor", 0xFFFFFFFF), data.Number("textOpacity", .9f)) * (color.A / 255f));
 	}

@@ -757,30 +757,41 @@ std::mutex name_mutex;
 int name_session = 0;
 bool name_dirty = false, name_done = false;
 std::u16string name_value;
+int name_start = 0, name_end = 0;
 }
 
 extern "C" int tml_pocket_name_open(const char* options, int id) {
-    { std::lock_guard lock(name_mutex); name_session = id; name_value.clear(); name_dirty = name_done = false; }
+    {
+        std::lock_guard lock(name_mutex);
+        name_session = id;
+        name_value.clear();
+        name_start = name_end = 0;
+        name_dirty = name_done = false;
+    }
     return call_string_int(&BridgeMethods::open_control_name, "openControlName", "(Ljava/lang/String;I)I", options, id);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_app_com_tmlpocket_feature_game_InlineControlName_publish(
-    JNIEnv* env, jobject, jint id, jstring text, jboolean done) {
+    JNIEnv* env, jobject, jint id, jstring text, jint start, jint end, jboolean done) {
     std::lock_guard lock(name_mutex);
     if (id != name_session || !text) return;
     auto len = std::min<jsize>(64, env->GetStringLength(text));
     jchar chars[64];
     env->GetStringRegion(text, 0, len, chars);
     name_value.assign(chars, chars + len);
+    name_start = std::clamp(start, 0, len);
+    name_end = std::clamp(end, 0, len);
     name_dirty = true;
     name_done = done;
 }
 
-extern "C" int tml_pocket_name_read(int id, char16_t* out, int* length) {
+extern "C" int tml_pocket_name_read(int id, char16_t* out, int* length, int* start, int* end) {
     std::lock_guard lock(name_mutex);
-    if (id != name_session || !name_dirty) return 0;
+    if (id != name_session || !name_dirty || !out || !length || !start || !end) return 0;
     std::copy(name_value.begin(), name_value.end(), out);
     *length = static_cast<int>(name_value.size());
+    *start = name_start;
+    *end = name_end;
     name_dirty = false;
     return name_done ? 2 : 1;
 }

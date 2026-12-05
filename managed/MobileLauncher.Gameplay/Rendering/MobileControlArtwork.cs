@@ -14,6 +14,9 @@ internal static class MobileControlArtwork
 	internal static string AimKnobTexture => MobileJoystickInput.AimAndUseMode && MobileJoystickInput.GetHeldItem() is { IsAir: false }
 		? "AttackAimUse" : "AttackAimOnly";
 
+	internal static bool ShowLockedTarget(MobileControlAction action)
+		=> action == MobileControlAction.TargetLockToggle && MobileJoystickInput.TargetLockEnabled;
+
 	internal static Item GetActionItem(MobileControlAction action)
 	{
 		if (Main.gameMenu || Main.myPlayer < 0 || Main.myPlayer >= Main.maxPlayers) return null;
@@ -50,7 +53,7 @@ internal static class MobileControlArtwork
 		}
 		// A chosen complete sprite owns the button. Surface selections replace only
 		// its base, keeping the live item or action glyph above it.
-		if (!gamePotionArtwork && entry != null && entry.Category != "surface"
+		if (!gamePotionArtwork && !ShowLockedTarget(action) && entry != null && entry.Category != "surface"
 			&& DefaultControlTextures.TryDraw(batch, textureName, center, radius * 2f, color)) return true;
 		string background = entry?.Category == "surface" ? textureName : GetButtonBackground(action);
 		if (background == null && action == MobileControlAction.AutoSelect)
@@ -132,7 +135,7 @@ internal static class MobileControlArtwork
 		MobileControlAction.Mount or MobileControlAction.QuickMount => "PhoneMountGlyph",
 		MobileControlAction.AimModeToggle => MobileJoystickInput.AimRightClickMode ? "PhoneInteractGlyph"
 			: MobileJoystickInput.AimAndUseMode ? "PhoneAimModeGlyph" : "PhoneAimCross",
-		MobileControlAction.TargetLockToggle => "PhoneTargetGlyph",
+		MobileControlAction.TargetLockToggle => MobileJoystickInput.TargetLockEnabled ? "PhoneTargetLockedGlyph" : "PhoneTargetGlyph",
 		MobileControlAction.SmartCursor => MobileJoystickInput.SmartCursorEnabled ? "PhoneSmartCursorOnGlyph" : "PhoneSmartCursorGlyph",
 		MobileControlAction.Heal => "Heal",
 		MobileControlAction.Mana => "Mana",

@@ -15,9 +15,6 @@ public sealed partial class MobileExternalUiSystem
     private static object heroField;
     private static uint heroRetry;
 
-    [DllImport("main", EntryPoint = "tml_pocket_bridge_set_ime_visible")]
-    private static extern int SetHeroImeVisible(int visible);
-
     private static void LoadHeroSearchFocus(Mod hero)
     {
         var view = hero.Code.GetType("HEROsMod.UIKit.UIView");
@@ -30,9 +27,8 @@ public sealed partial class MobileExternalUiSystem
         if (heroChildren == null || heroSearch == null || heroFocused?.PropertyType != typeof(bool) || heroClick?.EventHandlerType != typeof(EventHandler)) heroRoot = null;
     }
 
-    public override void PostUpdateInput()
+    private static void UpdateHeroSearchFocus()
     {
-        if (!Main.dedServ) UpdateForeignTouchScroll();
         if (heroField != null || heroRoot == null || Main.gameMenu || heroRetry++ % 15 != 0) return;
         var field = FindHeroSearch(heroRoot.GetValue(null));
         if (field == null) return;
@@ -54,8 +50,6 @@ public sealed partial class MobileExternalUiSystem
     {
         if (!ReferenceEquals(sender, heroField) || heroFocused.GetValue(sender) is not true || !Main.hasFocus || !MobileTextInputSystem.AutoImeEnabled || MobileJoystickConfig.Instance?.EnableMobileControls != true) return;
         MobileTextInputSystem.FocusNativeField(default);
-        int result = SetHeroImeVisible(1);
-        MobileControlsSession.Logger.Info($"HERO item search Android keyboard request: {result}");
     }
 
     private static void UnbindHeroSearch()

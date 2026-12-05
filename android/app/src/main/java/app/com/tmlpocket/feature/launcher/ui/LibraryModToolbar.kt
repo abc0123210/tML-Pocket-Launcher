@@ -21,28 +21,54 @@ import app.com.tmlpocket.R
 
 @Composable
 internal fun LibraryModToolbar(ui: LauncherUi, query: String, change: (String) -> Unit, filter: String, setFilter: (String) -> Unit,
-    sort: String, setSort: (String) -> Unit, checking: Boolean, canCheck: Boolean, check: () -> Unit, canManage: Boolean, manage: () -> Unit) {
+    sort: String, setSort: (String) -> Unit, checking: Boolean, canCheck: Boolean, check: () -> Unit, canManage: Boolean, manage: (Boolean) -> Unit) {
+    LibraryManagementToolbar(ui, false, query, change, ui.t("搜索名称或作者")) { compact ->
+        LibraryFilter(ui, filter, listOf("all" to "全部", "on" to "已启用", "off" to "已停用"), setFilter,
+            Modifier.weight(1f), shortLabel = if (compact && filter != "all") ui.t(if (filter == "on") "启用" else "停用") else null, compact = compact)
+        LibraryFilter(ui, sort, listOf("name" to "按名称排序", "size" to "按大小排序", "enabled" to "已启用优先", "updated" to "最近变更优先"), setSort,
+            Modifier.weight(if (compact) 1f else 1.6f), shortLabel = if (compact) ui.t("排序") else null, compact = compact)
+        val checkLabel = ui.t(if (checking) "正在检查" else "检查更新")
+        LibrarySurfaceButton(if (compact) ui.t(if (checking) "…" else "更新") else checkLabel,
+            enabled = canCheck && !checking, onClick = check,
+            modifier = Modifier.weight(1.2f).height(44.dp).semantics { contentDescription = checkLabel }, compact = true)
+        listOf(true, false).forEach { enabled ->
+            val label = ui.t(if (enabled) "一键启用" else "一键停用")
+            LibrarySurfaceButton(if (compact) ui.t(if (enabled) "启用" else "停用") else label, enabled = canManage,
+                onClick = { manage(enabled) }, modifier = Modifier.weight(1.2f).height(44.dp).semantics { contentDescription = label }, compact = true)
+        }
+    }
+}
+
+@Composable
+internal fun LibraryManagementToolbar(
+    ui: LauncherUi, textures: Boolean, query: String, change: (String) -> Unit, label: String,
+    actions: @Composable RowScope.(Boolean) -> Unit,
+) {
     val liquid = LocalLauncherSkin.current == "liquid"
     BoxWithConstraints(
         Modifier.fillMaxWidth()
             .then(if (liquid) Modifier else Modifier.background(MaterialTheme.colorScheme.surface))
             .padding(vertical = 4.dp)
     ) {
-        val compact = maxWidth < 672.dp
+        val compact = maxWidth < (if (textures) 672.dp else 640.dp)
+        val separateTabs = !textures && maxWidth < 540.dp
         val search: @Composable RowScope.() -> Unit = {
-            LibraryLocalResourceTabs(ui, false)
+            if (!separateTabs) LibraryLocalResourceTabs(ui, textures)
             val ink = MaterialTheme.colorScheme.onSurfaceVariant
-            val label = ui.t("搜索名称或作者")
             val searchSurface =
                 if (liquid) Modifier.launcherGlass(GlassRole.Control, 22.dp, capsule = true)
                 else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+            val searchWidth = when {
+                !textures -> Modifier.weight(1.9f)
+                compact -> Modifier.weight(1f)
+                else -> Modifier.width(187.dp)
+            }
+            val narrowSearch = compact && !textures
             Row(
-                (if (compact) Modifier.weight(1f) else Modifier.weight(1f).widthIn(min = 120.dp, max = 240.dp))
-                    .height(44.dp)
-                    .then(searchSurface)
-                    .padding(horizontal = if (liquid) 14.dp else 12.dp),
+                searchWidth.height(44.dp).then(searchSurface)
+                    .padding(horizontal = when { narrowSearch -> 4.dp; liquid -> 14.dp; else -> 12.dp }),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (narrowSearch) 3.dp else 9.dp),
             ) {
                 Canvas(Modifier.size(16.dp)) {
                     drawCircle(ink,5.dp.toPx(), Offset(6.dp.toPx(),6.dp.toPx()),style = Stroke(1.dp.toPx()))
@@ -53,32 +79,30 @@ internal fun LibraryModToolbar(ui: LauncherUi, query: String, change: (String) -
                     decorationBox = { inner -> Box { if (query.isEmpty()) Text(label,color=ink,maxLines=1); inner() } })
             }
         }
-        val filters: @Composable RowScope.() -> Unit = {
-            LibraryFilter(ui,filter,listOf("all" to "全部","on" to "已启用","off" to "已停用"),setFilter,if(compact) Modifier.weight(1f) else Modifier.width(72.dp))
-            LibraryFilter(ui,sort,listOf("name" to "按名称排序","size" to "按大小排序","enabled" to "已启用优先","updated" to "最近变更优先"),setSort,
-                if(compact) Modifier.weight(1.35f) else Modifier.width(146.dp))
-            LibrarySurfaceButton(ui.t(if(checking) "正在检查" else "检查更新"),enabled=canCheck && !checking,onClick=check,modifier=Modifier.widthIn(min=86.dp).height(44.dp))
-            val manageSurface =
-                if (liquid) Modifier.launcherGlass(GlassRole.Control, 22.dp, capsule = true).then(if (canManage) Modifier.launcherGlassPress(22.dp, capsule = true) else Modifier)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-            IconButton(onClick=manage,enabled=canManage,modifier=Modifier.size(44.dp).then(manageSurface)) {
-                Icon(painterResource(R.drawable.launcher_sliders), ui.t("批量管理"),Modifier.size(18.dp))
+        if (!textures) Column {
+            if (separateTabs) LibraryLocalResourceTabs(ui, false)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)) {
+                search()
+                actions(compact)
             }
-        }
-        if (compact) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp),content=search)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp),content=filters)
-        } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            search(); filters()
+        } else if (compact) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = search)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { actions(compact) }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            search()
+            Spacer(Modifier.weight(1f))
+            actions(compact)
         }
     }
 }
 
 @Composable
-private fun LibraryFilter(ui: LauncherUi, value: String, options: List<Pair<String,String>>, change: (String)->Unit, modifier: Modifier) {
+private fun LibraryFilter(ui: LauncherUi, value: String, options: List<Pair<String,String>>, change: (String)->Unit, modifier: Modifier, shortLabel: String?, compact: Boolean) {
     var open by remember { mutableStateOf(false) }
+    val selected = ui.t(options.first { it.first == value }.second)
     Box(modifier) {
-        LibrarySurfaceButton(ui.t(options.first { it.first == value }.second), onClick = { open = true }, modifier = Modifier.fillMaxWidth().height(44.dp),compact = true, dropdown = true)
+        LibrarySurfaceButton(shortLabel ?: selected, onClick = { open = true }, modifier = Modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = selected }, compact = true, dropdown = !compact)
         LauncherSelectMenu(open,{open=false}) {
             options.forEach { (key,label) -> DropdownMenuItem(text = { Text(ui.t(label)) },onClick = { open=false;change(key) }) }
         }

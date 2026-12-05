@@ -103,10 +103,10 @@ public partial class MobileInventorySystem
 			&& CustomControlTextures.Draw(Main.spriteBatch, png, element.Bounds.Center.ToVector2(), element.Bounds.Size(), tint, stretch: true);
 	}
 
-	private void DrawPhoneSlot(Item item, int context, int index, InventoryElement element, bool locked = false)
+	private void DrawPhoneSlot(Item item, int context, int index, InventoryElement element, bool locked = false, bool dragHighlight = false)
 	{
 		Rectangle bounds = element;
-		bool selected = context == ItemSlot.Context.InventoryItem && index == selectedSlot
+		bool selected = dragHighlight || context == ItemSlot.Context.InventoryItem && index == selectedSlot && !dragging && !magicDragging
 			|| context == ItemSlot.Context.ShopItem && index == selectedShopSlot;
 		string material = SlotMaterial(item, context, selected);
 		bool equipment = context is 8 or 9 or 10 or 11 or 12 or 16 or 17 or 18 or 19 or 20 or 33;

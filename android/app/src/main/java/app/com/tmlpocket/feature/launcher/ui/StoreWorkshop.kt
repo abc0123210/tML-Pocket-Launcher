@@ -32,7 +32,7 @@ import org.json.JSONObject
 
 private const val MODS = 1281930
 private const val TERRARIA = 105600
-private const val PAGE_SIZE = 21
+private const val PAGE_SIZE = 24
 private val workshopId = Regex("[0-9]{1,20}")
 private val sorts =
     listOf(
@@ -230,8 +230,9 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                 frontPage =
                     CachedCatalog(accountKey, SystemClock.elapsedRealtime() + 300_000, result)
             val items = result.optJSONArray("items").objects()
-            results =
-                rankWorkshop((results + items).distinctBy { it.optString("id") }, query.search)
+            val seen = results.mapTo(mutableSetOf()) { it.optString("id") }
+            val newItems = items.filter { seen.add(it.optString("id")) }
+            results = results + rankWorkshop(newItems, query.search)
             total = result.optInt("total")
             more = items.isNotEmpty() && page * PAGE_SIZE < total
         } catch (e: CancellationException) {
@@ -260,11 +261,6 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
         ) {
             val wide = maxWidth > 672.dp
             val searchWidth = (maxWidth * .43f).coerceAtMost(340.dp)
-            val columns =
-                minOf(if (isMod) 5 else 4, (maxWidth.value / 112).toInt().coerceAtLeast(1))
-            val filterWidth = with(androidx.compose.ui.platform.LocalDensity.current) {
-                ((maxWidth.roundToPx() - 4.dp.roundToPx() * (columns - 1)) / columns).toDp()
-            }
             val field: @Composable () -> Unit = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -344,12 +340,12 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                 }
                 if (!wide) field()
                 CatalogFold(filters) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         StoreSelect(
                             ui.t("排序顺序"),
                             query.sort,
                             sorts.map { it.first to ui.t(it.second) },
-                            Modifier.width(filterWidth), browser = true,
+                            Modifier.weight(1f), browser = true,
                         ) {
                             detailId = ""; query = query.copy(sort = it)
                         }
@@ -357,7 +353,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                             ui.t("时间范围"),
                             query.days,
                             days.map { it.first to ui.t(it.second) },
-                            Modifier.width(filterWidth), browser = true,
+                            Modifier.weight(1f), browser = true,
                         ) {
                             detailId = ""; query = query.copy(days = it)
                         }
@@ -366,7 +362,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                                 ui.t("资源类型"),
                                 query.resourceType,
                                 listOf("packs" to ui.t("资源包"), "worlds" to ui.t("世界")),
-                                Modifier.width(filterWidth), browser = true,
+                                Modifier.weight(1f), browser = true,
                             ) {
                                 detailId = ""; query = query.copy(resourceType = it, category = "")
                             }
@@ -383,7 +379,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                             ),
                             query.category,
                             listOf("" to ui.t("全部内容")) + categories.map { it to it },
-                            Modifier.width(filterWidth), browser = true,
+                            Modifier.weight(1f), browser = true,
                         ) {
                             detailId = ""; query = query.copy(category = it)
                         }
@@ -392,7 +388,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                                 ui.t("tModLoader 版本"),
                                 query.version,
                                 listOf("" to ui.t("全部版本")) + versions.map { it to it },
-                                Modifier.width(filterWidth), browser = true,
+                                Modifier.weight(1f), browser = true,
                             ) {
                                 detailId = ""; query = query.copy(version = it)
                             }
@@ -400,7 +396,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                                 ui.t("模组语言"),
                                 query.language,
                                 listOf("" to ui.t("全部语言")) + languages.map { it to it },
-                                Modifier.width(filterWidth), browser = true,
+                                Modifier.weight(1f), browser = true,
                             ) {
                                 detailId = ""; query = query.copy(language = it)
                             }
@@ -415,6 +411,9 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val pinned = (!liquidWorkshop || topInset == 0.dp) && (maxWidth > 672.dp || maxHeight > 416.dp)
+            val cardHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+                maxOf(60.dp, 18.sp.toDp() * 2 + 14.sp.toDp() * 2 + 4.dp) + if (liquidWorkshop) 18.dp else 14.dp
+            }
             Column {
                 if (pinned || detailId.isNotBlank()) {
                     if (detailId.isNotBlank() && topInset > 0.dp) Spacer(Modifier.height(topInset))
@@ -437,7 +436,7 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                         val name = item.optString("title").ifBlank { id }
                         val liquid = LocalLauncherSkin.current == "liquid"
                         Row(
-                            Modifier.fillMaxWidth()
+                            Modifier.fillMaxWidth().height(cardHeight)
                                 .then(if (liquid) Modifier.launcherGlass(GlassRole.Panel, 22.dp) else Modifier)
                                 .padding(if (liquid) 6.dp else 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -472,20 +471,25 @@ internal fun StoreWorkshop(ui: LauncherUi, initialApp: Int, accountKey: String =
                                     Text(
                                         name,
                                         fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        minLines = 2,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     val tags = item.optJSONArray("tags").storeStrings()
-                                    if (tags.isNotEmpty())
-                                        Text(
-                                            tags.take(3).joinToString(" · "),
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                    Text(
+                                        tags.take(3).joinToString(" · "),
+                                        fontSize = 10.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                     Text(
                                         workshopStats(ui, item),
                                         fontSize = 10.sp,
+                                        lineHeight = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

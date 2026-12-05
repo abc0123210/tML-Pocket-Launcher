@@ -44,6 +44,7 @@ import java.util.concurrent.CountDownLatch
 import kotlin.math.roundToInt
 import org.libsdl.app.SDL
 import org.libsdl.app.SDLActivity
+import org.libsdl.app.SDLSurface
 
 /** Owns the SDL process; installation and downloads stay in the launcher Activity. */
 class GameActivity : SDLActivity() {
@@ -72,6 +73,10 @@ class GameActivity : SDLActivity() {
     @Volatile private var failed = false
     private var bridgeAttached = false
     private var activityResumed = false
+    // UI-thread state. A managed Disable can be an acknowledgement of a user dismissal.
+    private enum class GameIme { IDLE, REQUESTED, DISMISSED }
+    private var gameIme = GameIme.IDLE
+    private var lastGameImeVisible: Boolean? = null
     private var highRefreshRateEnabled: Boolean? = null
     private val editorRejoin = object : BroadcastReceiver() {
         override fun onReceive(context: Context, request: Intent) {
@@ -185,7 +190,7 @@ class GameActivity : SDLActivity() {
         queueEditor(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
-                if (overlay?.showingTextPrompt != true) AndroidBridge.postImeVisibility(insets.isVisible(WindowInsets.Type.ime()))
+                if (canUseGameIme()) observeGameIme(insets.isVisible(WindowInsets.Type.ime()))
                 overlay?.updateKeyboardInset(insets.getInsets(WindowInsets.Type.ime()).bottom)
                 view.onApplyWindowInsets(insets)
             }
@@ -238,11 +243,26 @@ class GameActivity : SDLActivity() {
         resources.configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
             resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
 
+    private fun canUseGameIme(): Boolean =
+        activityResumed && !startupVisible && !failed && overlay?.interactive != true &&
+            !inlineName.active && !hasActiveHardwareKeyboard()
+
     // SDL enables text events during window creation, before a game text field is focused.
-    override fun shouldShowTextInput(): Boolean =
-        AndroidBridge.isImeRequestedVisible() &&
-            overlay?.showingTextPrompt != true &&
-            !hasActiveHardwareKeyboard() && !inlineName.active
+    override fun shouldShowTextInput(): Boolean = gameIme == GameIme.REQUESTED && canUseGameIme()
+
+    override fun shouldHideTextInput(): Boolean =
+        overlay?.interactive != true && !inlineName.active && mTextEdit?.isFocused == true &&
+            gameIme != GameIme.REQUESTED
+
+    override fun createSDLSurface(context: Context): SDLSurface = object : SDLSurface(context) {
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            if (gameIme == GameIme.DISMISSED && event.actionMasked == MotionEvent.ACTION_DOWN &&
+                (!event.isFromSource(InputDevice.SOURCE_MOUSE) || (event.buttonState and MotionEvent.BUTTON_PRIMARY) != 0)) {
+                gameIme = GameIme.IDLE
+            }
+            return super.onTouch(view, event)
+        }
+    }
 
     // Floating keyboards and IME toolbars/popups can steal window focus while the activity stays resumed.
     override fun shouldKeepFocusForTextInput(): Boolean =
@@ -254,15 +274,41 @@ class GameActivity : SDLActivity() {
         NativeCoreClr.nativeSetTouchMouseEnabled(enabled)
     }
 
-    fun hideGameKeyboard() {
-        if (inlineName.active) return
-        sendCommand(COMMAND_TEXTEDIT_HIDE, null)
+    internal fun requestGameIme(request: Int) {
+        if (request == 0) {
+            if (gameIme == GameIme.REQUESTED) {
+                gameIme = GameIme.IDLE
+                Log.i(IME_TAG, "Game IME close requested")
+                sendCommand(COMMAND_TEXTEDIT_HIDE, null)
+            }
+            return
+        }
+        // 1 is PlatformIme.Enable; 2 starts a new gameplay session or explicitly reopens one.
+        if (!canUseGameIme() || gameIme == GameIme.REQUESTED || (gameIme == GameIme.DISMISSED && request != 2)) return
+        gameIme = GameIme.REQUESTED
+        Log.i(IME_TAG, "Game IME show requested ($request)")
+        if (!SDLActivity.showTextInput(android.text.InputType.TYPE_CLASS_TEXT, 0, 0, 1, 1)) gameIme = GameIme.IDLE
+    }
+
+    private fun observeGameIme(visible: Boolean, back: Boolean = false) {
+        val dismissed = !visible && gameIme == GameIme.REQUESTED &&
+            (back || (lastGameImeVisible == true && mTextEdit?.isFocused == true))
+        if (visible == lastGameImeVisible && !dismissed) return
+        lastGameImeVisible = visible
+        if (dismissed) {
+            gameIme = GameIme.DISMISSED
+            Log.i(IME_TAG, "Game IME dismissed by user")
+            mScreenKeyboardShown = false
+            // Release SDL's dummy editor even if the managed code never sends Disable.
+            sendCommand(COMMAND_TEXTEDIT_HIDE, null)
+        }
+        AndroidBridge.postImeVisibility(visible, dismissed)
     }
 
     override fun onSoftKeyboardBack() {
         // On Android 9 and 10 the fullscreen SDL window has no IME visibility insets.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && shouldShowTextInput()) {
-            AndroidBridge.postImeVisibility(false, userDismissal = true)
+            observeGameIme(false, back = true)
         }
     }
 
@@ -656,5 +702,6 @@ class GameActivity : SDLActivity() {
         internal const val EDITOR_REJOIN = "app.com.tmlpocket.REJOIN_LAYOUT_EDITOR"
         const val RESULT_FIRST_FRAME = 1
         private const val TAG = "tMLPocketCoreClr"
+        private const val IME_TAG = "tMLPocketIme"
     }
 }

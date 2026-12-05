@@ -1,6 +1,5 @@
 package app.com.tmlpocket.feature.game
 
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputFilter
@@ -24,7 +23,7 @@ internal class InlineControlName(private val activity: GameActivity) {
     private var previousSoftInputMode = 0
     private var token = 0
     val active get() = editor != null
-    private external fun publish(token: Int, value: String, finished: Boolean)
+    private external fun publish(token: Int, value: String, start: Int, end: Int, finished: Boolean)
 
     fun open(id: Int, options: JSONObject, surface: View) {
         close()
@@ -33,6 +32,11 @@ internal class InlineControlName(private val activity: GameActivity) {
         val rect = RectF(options.getDouble("x").toFloat(), options.getDouble("y").toFloat(),
             options.getDouble("right").toFloat(), options.getDouble("bottom").toFloat())
         val field = object : EditText(activity) {
+            override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+                super.onSelectionChanged(selStart, selEnd)
+                if (editor === this) publish(id, text.toString(), selStart, selEnd, false)
+            }
+
             override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
                 if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyPreIme(keyCode, event)
                 if (event.action == KeyEvent.ACTION_UP) close()
@@ -40,20 +44,21 @@ internal class InlineControlName(private val activity: GameActivity) {
             }
         }
         previousSoftInputMode = activity.window.attributes.softInputMode
+        // Pan the game and its transparent editor together if the keyboard covers this row.
         activity.window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         editor = field
         field.setSingleLine(true)
         field.inputType = InputType.TYPE_CLASS_TEXT
         field.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
         field.filters = arrayOf(InputFilter.LengthFilter(64))
-        field.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        field.setBackgroundColor(Color.rgb(48, 58, 91))
-        field.setTextColor(Color.WHITE)
-        field.setHintTextColor(Color.LTGRAY)
+        field.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+        field.background = null
+        // Keep the IME target active while the game renders its own font and selection.
+        field.alpha = 0f
         field.hint = options.getString("hint")
         field.setText(options.getString("value"))
         field.setSelection(field.length())
-        field.doAfterTextChanged { if (editor === field) publish(id, it.toString(), false) }
+        field.doAfterTextChanged { if (editor === field) publish(id, it.toString(), field.selectionStart, field.selectionEnd, false) }
         field.setOnEditorActionListener { _, action, event ->
             val done = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
             if (done) close()
@@ -94,7 +99,7 @@ internal class InlineControlName(private val activity: GameActivity) {
         val field = editor ?: return
         if (token != id) return
         editor = null
-        publish(id, field.text.toString(), true)
+        publish(id, field.text.toString(), field.selectionStart, field.selectionEnd, true)
         activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
         (field.parent as? FrameLayout)?.removeView(field)
         activity.window.setSoftInputMode(previousSoftInputMode)

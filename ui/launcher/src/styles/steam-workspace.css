@@ -974,19 +974,27 @@
   animation: none;
 }
 
-:root { --store-card-width: min(55vw, 620px); --store-card-height: min(80dvh, 620px); }
-@media (orientation: portrait) { :root { --store-card-width: min(92vw, 520px); --store-card-height: min(78dvh, 680px); } }
-.steam-login-page { grid-template-columns: minmax(0, 1fr) var(--store-card-width); align-items: center; }
-.steam-login-page .steam-auth-card, .store-login-size-probe { box-sizing: border-box; width: var(--store-card-width); height: var(--store-card-height); flex: none; overflow: auto; }
-.steam-login-page .steam-auth-card { align-self: center; max-width: 100%; justify-content: safe center; }
-.store-login-size-probe { position: fixed; visibility: hidden; pointer-events: none; }
-
-.dialog.animate-modal.gog-dialog {
+.steam-login-page {
+  --steam-card-width: min(55vw, 620px);
+  --steam-card-height: min(80dvh, 620px);
+  grid-template-columns: minmax(0, 1fr) var(--steam-card-width);
+  align-items: center;
+}
+@media (orientation: portrait) {
+  .steam-login-page {
+    --steam-card-width: min(92vw, 520px);
+    --steam-card-height: min(78dvh, 680px);
+  }
+}
+.steam-login-page .steam-auth-card {
   box-sizing: border-box;
-  width: var(--store-card-width);
-  height: var(--store-card-height);
-  max-width: none;
-  max-height: none;
+  width: var(--steam-card-width);
+  height: var(--steam-card-height);
+  flex: none;
+  overflow: auto;
+  align-self: center;
+  max-width: 100%;
+  justify-content: safe center;
 }
 .dialog.animate-modal.gog-dialog { display: flex; flex-direction: column; overflow: hidden; }
 .gog-dialog .dialog-header { flex: none; }

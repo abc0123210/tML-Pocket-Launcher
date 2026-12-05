@@ -1100,7 +1100,9 @@ UI: {
 	ImproveGamePreset: 更好的体验预设
 	TargetLockDisabled: 目标锁定关闭
 	TargetLockEnabled: 目标锁定开启
-	TargetLockMode: 锁定目标方式
+	TargetLockMode: 锁敌优先级
+	NearestTarget: 最近目标
+	TargetNearCursor: 光标附近目标
 	Team: 队伍
 	Texture: 纹理
 	TheHostLauncherIsUnavailableInThisVersion: 无法调用当前版本的主机启动接口。

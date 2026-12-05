@@ -20,18 +20,6 @@ interface GogInstaller {
   size: number;
 }
 
-export function gogCardDimensions() {
-  const probe = document.createElement('span');
-  probe.className = 'store-login-size-probe';
-  document.body.appendChild(probe);
-  try {
-    const rect = probe.getBoundingClientRect();
-    return { widthFraction: rect.width / window.innerWidth, heightFraction: rect.height / window.innerHeight };
-  } finally {
-    probe.remove();
-  }
-}
-
 export function NativeGogPanel() {
   const { t } = useTranslation();
   const { nativeState } = useLauncher();
@@ -77,11 +65,11 @@ export function NativeGogPanel() {
       clearTimeout(timer);
     };
   }, []);
-  const run = async (method: string, params: object = {}) => {
+  const run = async (method: string) => {
     setPending(true);
     setError('');
     try {
-      const result = await nativeRequest(method, params);
+      const result = await nativeRequest(method);
       await refresh();
       return result;
     } catch (failure) {
@@ -116,7 +104,7 @@ export function NativeGogPanel() {
         <Button
           variant="primary"
           disabled={pending}
-          onClick={() => void run('store.gog.authorize', gogCardDimensions())}
+          onClick={() => void run('store.gog.authorize')}
         >
           {t('打开 GOG 官方登录')}
         </Button>

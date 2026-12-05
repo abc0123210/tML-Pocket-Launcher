@@ -8,6 +8,7 @@ namespace MobileJoystick;
 
 public enum MobileControlLayoutMode { Simple, Advanced, Custom }
 public enum MobileHotbarOrientation { Vertical, Horizontal }
+public enum MobileTargetLockPriority { Nearest, NearCursor }
 
 public class MobileJoystickConfig
 {
@@ -96,6 +97,8 @@ public class MobileJoystickConfig
 
 	public MobileHotbarOrientation HotbarOrientation { get; set; } = MobileHotbarOrientation.Vertical;
 
+	public MobileTargetLockPriority TargetLockPriority { get; set; } = MobileTargetLockPriority.Nearest;
+
 	public int ActiveCustomPresetIndex { get; set; } = 0;
 
 	public System.Collections.Generic.List<MobileCustomPreset> CustomPresets { get; set; } = new();
@@ -140,6 +143,7 @@ public class MobileJoystickConfig
 	internal void Apply()
 	{
 		AppContext.SetSwitch("MobileLauncher.ShowMouseCursor", ShowMouseCursor || MobileTouchInput.UsingKeyboardMouse);
+		if (!Enum.IsDefined(TargetLockPriority)) TargetLockPriority = MobileTargetLockPriority.Nearest;
 		EdgePadding = Math.Clamp(EdgePadding, 0, 96);
 		CursorSensitivity = Math.Clamp(CursorSensitivity, .25f, 3f);
 		CursorOpacity = Math.Clamp(CursorOpacity, .4f, 1f);

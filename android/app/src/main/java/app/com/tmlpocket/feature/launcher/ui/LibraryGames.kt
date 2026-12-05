@@ -1,6 +1,8 @@
 package app.com.tmlpocket.feature.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +21,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -53,7 +58,10 @@ internal fun LibraryGames(ui: LauncherUi) {
     val index = releaseIndex()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (ui.gameTab == "terraria") LibraryEditions(ui)
-        else if (downloads) LibraryCatalog(ui, initiallyExpanded = true) { ui.navigate("installed-versions") }
+        else if (downloads) {
+            BackHandler { downloads = false }
+            LibraryCatalog(ui, onClose = { downloads = false }) { ui.navigate("installed-versions") }
+        }
         else LibraryList {
             item {
                 LibraryCard(ui.t("tModLoader 版本")) {
@@ -63,14 +71,32 @@ internal fun LibraryGames(ui: LauncherUi) {
                             Text(if (tml.isEmpty()) ui.t("尚未安装 tModLoader") else "tModLoader $tml", style = MaterialTheme.typography.titleMedium)
                             if (tml.isNotEmpty()) Text(releaseLabel(ui, index, tml), style = MaterialTheme.typography.bodySmall)
                         }
-                        if (tml.isEmpty()) LibraryImportButton(ui, "tml") else LibraryButton(ui.t("版本管理")) { ui.navigate("installed-versions") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val versions = ui.state.optJSONArray("installedVersions").objects().filter { it.optBoolean("available") }
+                            if (versions.isNotEmpty()) {
+                                var expanded by remember { mutableStateOf(false) }
+                                Box {
+                                    LibraryButton(ui.t("切换版本")) { expanded = true }
+                                    LauncherSelectMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                        versions.forEach { version ->
+                                            DropdownMenuItem(text = { Text(version.optString("version")) }, onClick = {
+                                                expanded = false
+                                                ui.action("versions.select", params("id" to version.getString("id")))
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                            if (tml.isEmpty()) LibraryImportButton(ui, "tml") else LibraryButton(ui.t("版本管理")) { ui.navigate("installed-versions") }
+                        }
                     }
-                    val versions = ui.state.optJSONArray("installedVersions").objects().filter { it.optBoolean("available") }
-                    if (versions.isNotEmpty()) LibraryChoice(ui.t("切换 tModLoader 启动版本"), versions.find { it.optBoolean("active") }?.getString("id").orEmpty(),
-                        versions.map { it.getString("id") to it.optString("version") }) { ui.action("versions.select", params("id" to it)) }
                 }
             }
-            item { LibraryCard(ui.t("tModLoader 发行版本")) { LibraryButton(ui.t("展开下载")) { downloads = true } } }
+            item {
+                LibraryCard(ui.t("tModLoader 发行版本"), headerAction = {
+                    LibraryButton(ui.t("展开下载")) { downloads = true }
+                })
+            }
         }
     }
 }
@@ -86,6 +112,27 @@ private fun LibraryEditions(ui: LauncherUi) {
     val installed = ui.state.optJSONArray("installedTerraria").objects()
     val sources = listOf("steam" to "Steam", "gog" to "GOG", "android" to "Terraria PE")
     val ready = !ui.state.optBoolean("busy")
+    var openingGog by remember { mutableStateOf(false) }
+    fun openStore(source: String) {
+        if (source != "gog") {
+            ui.navigate(source)
+            return
+        }
+        if (openingGog) return
+        openingGog = true
+        ui.run {
+            try {
+                val account = (ui.request("store.status") as JSONObject).getJSONObject("gog")
+                if (account.optString("phase") == "ready" || ui.request("store.gog.authorize") != false) {
+                    ui.navigate("gog")
+                }
+            } finally {
+                openingGog = false
+            }
+        }
+    }
+    val converting = !ready && ui.state.optString("operation") == "terraria.mobile.convert"
+    val conversionProgress = if (converting) ui.state.optInt("progress", -1) else null
     val packages = inspection?.optJSONArray("packages").objects()
     val detected = packages.firstOrNull { it.optString("status") == "unity" }
     val available = detected != null && inspection?.libraryString("targetTml").orEmpty().isNotEmpty()
@@ -135,11 +182,11 @@ private fun LibraryEditions(ui: LauncherUi) {
                         }
                     }
                     if (i < 2) {
-                        EditionAction(ui.t("登录") + " " + label, R.drawable.library_login, color, Color.White, ready) { ui.navigate(id) }
+                        EditionAction(ui.t("登录") + " " + label, R.drawable.library_login, color, Color.White, ready && (id != "gog" || !openingGog)) { openStore(id) }
                         EditionAction(ui.t("本地导入"), R.drawable.library_folder, paper, ink, ready) { importing = id }
                     } else {
                         EditionAction(ui.t("转换资源"), if (available) R.drawable.library_unlock else R.drawable.library_lock,
-                            if (available) color else paper, if (available) Color.White else ink, ready && available) {
+                            if (available) color else paper, if (available) Color.White else ink, ready && available, progress = conversionProgress) {
                             ui.action("terraria.mobile.convert", params("packageName" to detected?.getString("packageName")))
                         }
                         val hint = if (inspectFailed) "安装包检查失败，请重新检测" else if (inspection == null) "正在检查本机安装包…" else if (available) "已检测到可转换的安装包"
@@ -167,7 +214,7 @@ private fun LibraryEditions(ui: LauncherUi) {
                 }
                 if (source != "android") {
                     LibraryButton(ui.t("本地导入"), ready) { dialog = ""; importing = source }
-                    LibraryButton(ui.t("登录并下载"), ready) { dialog = ""; ui.navigate(source) }
+                    LibraryButton(ui.t("登录并下载"), ready && (source != "gog" || !openingGog)) { dialog = ""; openStore(source) }
                 } else {
                     val selected = packages.find { it.optString("packageName") == packageName } ?: detected ?: packages.firstOrNull()
                     if (packages.size > 1) LibraryChoice(ui.t("切换 Terraria 版本"), selected?.optString("packageName").orEmpty(),
@@ -176,11 +223,13 @@ private fun LibraryEditions(ui: LauncherUi) {
                         .replace("{version}", selected.optString("version")).replace("{count}", selected.optInt("apkCount").toString()))
                     else Text(ui.t("本机未检测到 Google Play 版 Terraria PE。"))
                     LibraryButton(ui.t("重新检测"), ready) { revision++ }
-                    if (packages.isEmpty()) LibraryButton(ui.t("前往 Google Play")) { ui.action("terraria.mobile.openStore") }
+                    if (conversionProgress != null) Surface(shape = RoundedCornerShape(7.dp), color = Color.Transparent) {
+                        ConversionProgress(ui.t("转换资源"), conversionProgress, MaterialTheme.colorScheme.primary)
+                    } else if (packages.isEmpty()) LibraryButton(ui.t("前往 Google Play")) { ui.action("terraria.mobile.openStore") }
                     else LibraryButton(ui.t("转换资源"), ready && available && selected?.optString("status") == "unity") {
                         ui.action("terraria.mobile.convert", params("packageName" to selected?.optString("packageName")))
                     }
-                    if (!ready && ui.state.optString("operation") == "terraria.mobile.convert") LibraryButton(ui.t("取消")) { ui.action("cancel") }
+                    if (converting) LibraryButton(ui.t("取消")) { ui.action("cancel") }
                 }
             } }, confirmButton = { TextButton(onClick = { dialog = "" }) { Text(ui.t("关闭")) } })
     }
@@ -194,8 +243,34 @@ private fun LibraryEditions(ui: LauncherUi) {
 }
 
 @Composable
-private fun ColumnScope.EditionAction(label: String, icon: Int?, background: Color, ink: Color, enabled: Boolean, run: () -> Unit) {
+private fun ConversionProgress(label: String, progress: Int, ink: Color) {
+    val percent = progress.coerceIn(0, 100)
+    val fraction by androidx.compose.animation.core.animateFloatAsState(percent / 100f, label = "conversion")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge)
+            if (progress >= 0) Text("$percent%", color = ink,
+                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        }
+        val track = ink.copy(alpha = .14f)
+        val bar = Modifier.fillMaxWidth().height(6.dp)
+        if (progress < 0) LinearProgressIndicator(modifier = bar, color = ink, trackColor = track)
+        else LinearProgressIndicator(progress = { fraction }, modifier = bar, color = ink,
+            trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
+    }
+}
+
+@Composable
+private fun ColumnScope.EditionAction(label: String, icon: Int?, background: Color, ink: Color, enabled: Boolean, progress: Int? = null, run: () -> Unit) {
     val unit = (LocalConfiguration.current.screenWidthDp * .00114f).coerceIn(.8f,1.8f)
+    if (progress != null) {
+        Surface(modifier = Modifier.fillMaxWidth().weight(1.05f), shape = RoundedCornerShape(7.dp),
+            color = background) {
+            ConversionProgress(label, progress, ink)
+        }
+        return
+    }
     Surface(onClick = run, enabled = enabled, color = background, contentColor = ink, shape = RoundedCornerShape(7.dp),
         modifier = Modifier.fillMaxWidth().weight(1.05f).then(if (enabled) Modifier else Modifier.drawWithCache {
             val stroke = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
@@ -245,9 +320,9 @@ internal fun LibraryVersions(ui: LauncherUi) {
 }
 
 @Composable
-internal fun LibraryCatalog(ui: LauncherUi, initiallyExpanded: Boolean = false, back: () -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-    var requested by rememberSaveable { mutableStateOf(initiallyExpanded) }
+internal fun LibraryCatalog(ui: LauncherUi, onClose: (() -> Unit)? = null, back: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(onClose != null) }
+    var requested by rememberSaveable { mutableStateOf(onClose != null) }
     val prefs = LocalContext.current.getSharedPreferences("launcher-catalog", Context.MODE_PRIVATE)
     var source by rememberSaveable { mutableStateOf(prefs.getString("source", "auto") ?: "auto") }
     var resolved by remember(source) { mutableStateOf(source) }
@@ -261,6 +336,9 @@ internal fun LibraryCatalog(ui: LauncherUi, initiallyExpanded: Boolean = false, 
     var pinned by remember(source) { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .4f
+    val stableInk = if (dark) Color(0xFF81C784) else Color(0xFF256B30)
+    val previewInk = if (dark) Color(0xFFFFB74D) else Color(0xFF985500)
     val downloads = LocalStoreDownloads.current
     LaunchedEffect(requested, source, page, revision) {
         if (!requested) return@LaunchedEffect
@@ -295,32 +373,46 @@ internal fun LibraryCatalog(ui: LauncherUi, initiallyExpanded: Boolean = false, 
                         .replace("{matches}", visible.size.toString()).replace("{loaded}", entries.size.toString()), style = MaterialTheme.typography.bodySmall)
                 }
                 if (expanded) {
-                    Box(Modifier.widthIn(max = 170.dp).weight(.55f)) { LibraryField(ui.t("搜索游戏版本"), query) { query = it } }
+                    Box(Modifier.weight(.55f), contentAlignment = Alignment.CenterEnd) {
+                        CompactInputField(ui.t("搜索游戏版本"), query, true, Modifier.widthIn(max = 170.dp).fillMaxWidth()) { query = it }
+                    }
                     IconButton(onClick = { page = 1; revision++ }, enabled = !loading, modifier = Modifier.size(36.dp)) {
                         StoreIcon("refresh", label = ui.t("刷新版本列表"))
                     }
                 }
-                LibraryButton(ui.t(if (expanded) "收起下载" else "展开下载")) { expanded = !expanded; requested = true }
+                LibraryButton(ui.t(if (expanded) "收起下载" else "展开下载")) {
+                    if (expanded && onClose != null) onClose() else {
+                        expanded = !expanded
+                        requested = true
+                    }
+                }
             }
-            if (expanded) Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
+                // Preserve readable labels on phones; share spare width on larger screens.
+                val minWidth = (630 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+                val toolbar = if (maxWidth < minWidth) Modifier.horizontalScroll(rememberScrollState()).width(minWidth) else Modifier.fillMaxWidth()
+                Row(toolbar, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("all" to "全部", "stable" to "稳定版", "preview" to "预览版").forEach { (id, title) ->
                     LibrarySurfaceButton(ui.t(title), selected = channel == id, onClick = { channel = id },
-                        modifier = Modifier.weight(.62f).height(34.dp), compact = true)
+                        modifier = Modifier.weight(.62f).height(34.dp), compact = true,
+                        textColor = when (id) { "stable" -> stableInk; "preview" -> previewInk; else -> null })
                 }
                 StoreSelect(ui.t("排序方式"), sort, listOf("latest" to ui.t("发行较新优先"), "oldest" to ui.t("发行较早优先"), "name" to ui.t("版本号")), Modifier.weight(1.8f)) { sort = it }
                 StoreSelect(ui.t("版本来源"), source, listOf("auto" to ui.t("按地区自动"), "gitee" to "Gitee", "github" to "GitHub"), Modifier.weight(1.8f)) {
                     source = it
                     prefs.edit().putString("source", it).apply()
                 }
+                LibrarySurfaceButton(ui.t("版本管理"), onClick = back, compact = true, modifier = Modifier.weight(1f).height(34.dp))
+                var importing by rememberSaveable { mutableStateOf(false) }
+                LibrarySurfaceButton(ui.t("导入 ZIP"), enabled = !ui.state.optBoolean("busy"), onClick = { importing = true }, compact = true,
+                    modifier = Modifier.weight(1f).height(34.dp))
+                if (importing) LibraryImportPicker(ui, "tml", { importing = false }) {}
+                }
             }
         }
         CatalogFold(expanded) {
             LibraryList {
                 item {
-                    LibraryActions {
-                        LibraryButton(ui.t("版本管理"), onClick = back)
-                        LibraryImportButton(ui, "tml", "导入 ZIP")
-                    }
                     if (pinned) Text(ui.t("在线版本目录暂不可用，可下载以下兼容版本或导入 ZIP。"))
                     if (loading) CatalogLoading(ui.t("正在读取官方版本…"))
                     if (error.isNotBlank()) {
@@ -334,8 +426,16 @@ internal fun LibraryCatalog(ui: LauncherUi, initiallyExpanded: Boolean = false, 
                     val id = release.getString("id")
                     val size = release.optLong("size")
                     val provider = if (id.startsWith("gitee-")) "Gitee" else "GitHub"
-                    val subtitle = listOfNotNull(tag, ui.t(if (release.optBoolean("preview")) "预览版" else "稳定版"), provider,
-                        librarySize(size).takeIf { size > 0 }, ui.t("当前版本").takeIf { tag.trimStart('v') == ui.state.libraryString("tml").trimStart('v') }).joinToString(" · ")
+                    val preview = release.optBoolean("preview")
+                    val subtitle = buildAnnotatedString {
+                        append("$tag · ")
+                        withStyle(SpanStyle(color = if (preview) previewInk else stableInk)) {
+                            append(ui.t(if (preview) "预览版" else "稳定版"))
+                        }
+                        append(" · $provider")
+                        if (size > 0) append(" · ${librarySize(size)}")
+                        if (tag.trimStart('v') == ui.state.libraryString("tml").trimStart('v')) append(" · ${ui.t("当前版本")}")
+                    }
                     LibraryCard(release.optString("name"), subtitle) {
                         LibraryConfirm(ui, "下载并安装", "tModLoader $tag", ui.t("{size}官方发行包。独立安装并设为当前版本；同版本重新安装只替换该版本文件。保留模组与存档。").replace("{size}", "")) {
                             downloads.enqueue("download", params("id" to id), "tModLoader $tag", provider)

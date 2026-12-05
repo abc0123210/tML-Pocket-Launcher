@@ -70,6 +70,7 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void ClearForeignInterfaces()
 	{
+		improveFinger = -1;
 		visibleInterfaces.Clear();
 		drawingInterfaces.Clear();
 		visibleImprovePanels.Clear();
@@ -143,7 +144,7 @@ public sealed partial class MobileExternalUiSystem
 		return foreign;
 	}
 
-	private static bool HasAnyForeignPanels =>
+	internal static bool HasAnyForeignPanels =>
 		drawingInterfaces.Count > 0 || visibleInterfaces.Count > 0
 		|| drawingImprovePanels.Count > 0 || visibleImprovePanels.Count > 0
 		|| drawingSilkyPanels.Count > 0 || visibleSilkyPanels.Count > 0

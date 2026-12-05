@@ -143,8 +143,9 @@ internal static class MobileSettingsCatalog
 				Toggle("LeftStickUpToJump", () => c.JoystickUpJumps, v => c.JoystickUpJumps = v, true);
 				Action("KeyBindings", keybinds);
 				Action("CursorAndBorderColors", cursorColors);
-				Choice("TargetLockMode", () => Enumerable.Range(232,3).Select(i => Lang.menu[i].Value).ToArray(), () => (int)LockOnHelper.UseMode,
-					v => { for(int i=0;i<3 && (int)LockOnHelper.UseMode!=v;i++) LockOnHelper.CycleUseModes(); });
+				Choice("TargetLockMode", () => new[] { Text("NearestTarget"), Text("TargetNearCursor") },
+					() => (int)c.TargetLockPriority, v => c.TargetLockPriority = (MobileTargetLockPriority)v);
+				items[^1].ModSetting = true;
 				break;
 			case 5:
 				Action("TouchControls", () => MobileMenuSystem.OpenTouchEditor());

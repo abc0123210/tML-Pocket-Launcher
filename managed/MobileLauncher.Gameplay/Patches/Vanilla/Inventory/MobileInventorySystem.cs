@@ -469,7 +469,10 @@ public partial class MobileInventorySystem : MobileSystem
 			}
 		}
 		if (hovering) { Main.HoverItem = new Item(); Main.hoverItemName = ""; }
-		DrawPhoneSlot(items[index], context, index, element, locked);
+		bool dropTarget = IsHighlightedDropSlot(slot);
+		bool bag = ReferenceEquals(items, Main.LocalPlayer.inventory) && index < 50;
+		DrawPhoneSlot(items[index], context, index, element, locked, dropTarget && bag);
+		if (dropTarget && !bag) Border(r, Color.Yellow);
 	}
 	private static void SetSlotScale(Rectangle r) => Main.inventoryScale = r.Width / (float)TextureAssets.InventoryBack.Value.Width;
 	private bool Hover(Rectangle r)

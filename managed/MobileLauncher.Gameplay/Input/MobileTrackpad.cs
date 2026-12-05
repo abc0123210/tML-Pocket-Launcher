@@ -29,6 +29,7 @@ internal static class MobileTrackpad
     private static extern int TouchMouseEnabled();
 
     private static bool usingSdlMouse;
+    internal static bool EmulatesTouchMouse => usingSdlMouse && MobileTouchInput.UsingTouch;
     internal static bool Enabled => !usingSdlMouse && !MobileTouchInput.UsingKeyboardMouse && MobileJoystickConfig.Instance?.ShowMouseCursor == true;
     internal static TouchCollection ControlContacts { get; private set; } = EmptyContacts;
     internal static IReadOnlyList<MobileTouchContact> PinchContacts => pinchContacts;

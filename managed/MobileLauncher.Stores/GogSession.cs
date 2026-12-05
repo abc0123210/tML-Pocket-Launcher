@@ -59,11 +59,19 @@ internal sealed class GogSession
         // GOG's installed-client token endpoint accepts query parameters, as in the reference.
         var token = await JsonAsync("https://auth.gog.com/token?" + await content.ReadAsStringAsync(ct), false, ct);
         var newAccess = token["access_token"]?.GetValue<string>() ?? throw new IOException("GOG 未返回登录令牌");
-        accessToken = newAccess; refreshToken = token["refresh_token"]?.GetValue<string>() ?? value;
-        expires = DateTimeOffset.UtcNow.AddSeconds(token["expires_in"]?.GetValue<int>() ?? 3600);
-        var user = await JsonAsync("https://embed.gog.com/userData.json", true, ct);
-        account = user["username"]?.GetValue<string>() ?? "GOG";
-        try { await CheckOwnedAsync(ct); }
+        var newRefresh = token["refresh_token"]?.GetValue<string>() ?? (refresh ? value : "");
+        if (string.IsNullOrWhiteSpace(newAccess) || string.IsNullOrWhiteSpace(newRefresh))
+            throw new IOException("GOG 返回的登录令牌不完整");
+        var newExpiry = DateTimeOffset.UtcNow.AddSeconds(token["expires_in"]?.GetValue<int>() ?? 3600);
+        try
+        {
+            accessToken = newAccess;
+            refreshToken = newRefresh;
+            expires = newExpiry;
+            var user = await JsonAsync("https://embed.gog.com/userData.json", true, ct);
+            account = user["username"]?.GetValue<string>() ?? "GOG";
+            await CheckOwnedAsync(ct);
+        }
         catch { ClearSessionLocked(); throw; }
     }
 

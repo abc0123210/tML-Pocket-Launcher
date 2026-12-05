@@ -20,6 +20,14 @@ public sealed partial class MobileExternalUiSystem : MobileSystem
 		LoadForeignInterfaces();
 	}
 
+	public override void PostUpdateInput()
+	{
+		if (Main.dedServ) return;
+		UpdateForeignTouchScroll();
+		DismissBoundMasterControlHint();
+		UpdateHeroSearchFocus();
+	}
+
 	public override void PostSetupContent()
 	{
 		if (Main.dedServ) return;

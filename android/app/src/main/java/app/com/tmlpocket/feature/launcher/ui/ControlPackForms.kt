@@ -115,8 +115,8 @@ internal fun PackFilePane(ui: LauncherUi, exporting: Boolean, packName: String, 
         } catch(e:CancellationException) { throw e }
         catch(e:Exception) { error=e.localizedMessage.orEmpty() }
     }
-    val wide = LocalConfiguration.current.screenWidthDp > 820
-    Column(if(wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    val bounded = !exporting || LocalConfiguration.current.screenWidthDp > 820
+    Column(if(bounded) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             PackHeading(ui.t(if(exporting) "导出布局包" else "导入布局包"),Modifier.weight(1f))
             PackButton(ui.t("取消"),enabled=!busy,primary=true,click=close)
@@ -126,7 +126,7 @@ internal fun PackFilePane(ui: LauncherUi, exporting: Boolean, packName: String, 
             page=0
         }
         if(exporting) PackTextField(ui.t("文件名"),filename,!busy) { filename=it.take(80) }
-        Column(if(wide) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
+        Column(if(bounded) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
             if(error.isNotEmpty()) PackButton(ui.t(error) + " · " + ui.t("刷新")) { retry++ }
             val items = listing?.optJSONArray(if(root.isEmpty()) "roots" else "entries").objects()
             if(listing!=null && items.isEmpty()) Text(ui.t("当前目录中没有匹配项"),fontSize=12.sp)

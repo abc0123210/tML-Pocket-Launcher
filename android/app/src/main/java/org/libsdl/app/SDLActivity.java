@@ -939,7 +939,7 @@ public abstract class SDLActivity extends Activity implements View.OnSystemUiVis
                 }
                 break;
             case COMMAND_TEXTEDIT_HIDE:
-                if (mTextEdit != null) {
+                if (mTextEdit != null && mSingleton != null && mSingleton.shouldHideTextInput()) {
                     // Note: On some devices setting view to GONE creates a flicker in landscape.
                     // Setting the View's sizes to 0 is similar to GONE but without the flicker.
                     // The sizes will be set to useful values when the keyboard is shown again.
@@ -1400,6 +1400,11 @@ public abstract class SDLActivity extends Activity implements View.OnSystemUiVis
         return true;
     }
 
+    /** Recheck ownership before a queued hide moves focus back to the surface. */
+    protected boolean shouldHideTextInput() {
+        return true;
+    }
+
     protected void onSoftKeyboardBack() {
     }
 
@@ -1448,6 +1453,8 @@ public abstract class SDLActivity extends Activity implements View.OnSystemUiVis
                 mTextEdit.setLayoutParams(params);
             }
             mTextEdit.setInputType(input_type);
+            // SDL can update the text rectangle while the bridge's editor is already serving input.
+            if (mScreenKeyboardShown && mTextEdit.isFocused()) return;
 
             mTextEdit.setVisibility(View.VISIBLE);
             mTextEdit.requestFocus();

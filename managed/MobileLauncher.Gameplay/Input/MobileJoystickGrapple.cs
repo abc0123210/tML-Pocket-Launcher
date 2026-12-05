@@ -52,7 +52,7 @@ internal static partial class MobileJoystickInput
 					|| MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) continue;
 				foreach (MobileControlButton button in Layout.Buttons) {
 					if (button.Action != MobileControlAction.Grapple || !IsButtonAvailable(button)
-						|| !button.Contains(contact.Position) || !CanActivateCustomButton(button, contact)) continue;
+						|| !button.Contains(contact.Position)) continue;
 					Grapple.Begin(button, contact, TapGrappleAim);
 					grappleContactThisFrame = contact.Id;
 					break;

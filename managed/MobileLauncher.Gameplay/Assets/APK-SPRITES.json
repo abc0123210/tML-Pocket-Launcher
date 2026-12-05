@@ -316,6 +316,9 @@
     "MobileControls/PhoneTargetGlyph": {
       "sprite": "1FCAB1AF"
     },
+    "MobileControls/PhoneTargetLockedGlyph": {
+      "sprite": "9CCC2136"
+    },
     "MobileControls/PhoneTealCircle": {
       "sprite": "FBDF6F51"
     },

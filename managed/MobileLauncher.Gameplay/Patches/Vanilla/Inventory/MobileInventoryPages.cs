@@ -185,6 +185,7 @@ public partial class MobileInventorySystem
 				Main.inventoryBack = back;
 				if (DrawElement(element, enabled ? Color.White : Color.White * .4f, "Equipment") && !items[itemIndex].IsAir)
 					MobileItemDrawing.DrawSlot(Main.spriteBatch, ref items[itemIndex], ItemSlot.Context.ChatItem, r.TopLeft());
+				if (IsHighlightedDropSlot(gestureSlot)) Border(r, Color.Yellow);
 				if (hover) used = true;
 			}
 		}

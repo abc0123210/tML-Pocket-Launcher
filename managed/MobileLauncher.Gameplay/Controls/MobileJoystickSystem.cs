@@ -15,6 +15,7 @@ public partial class MobileJoystickSystem : MobileSystem
 {
 	private IDisposable androidBackKeyboardHook;
 	private IDisposable mouseButtonsHook;
+	private IDisposable targetLockHook;
 
 	public override void Load()
 	{
@@ -24,6 +25,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		MobileTouchInput.Load();
 		androidBackKeyboardHook = MobileKeyboardBindings.InstallBackInput();
 		mouseButtonsHook = MobileMouseButtons.Install();
+		targetLockHook = MobileTargetLock.Install();
 		On_Main.DoUpdate_HandleInput += MobileKeyboardBindings.HandleInput;
 		On_Main.DrawCursor += DrawNativeCursor;
 		On_Main.DrawThickCursor += DrawNativeCursorBorder;
@@ -42,6 +44,7 @@ public partial class MobileJoystickSystem : MobileSystem
 			On_Main.DoUpdate_HandleInput -= MobileKeyboardBindings.HandleInput;
 			androidBackKeyboardHook?.Dispose();
 			mouseButtonsHook?.Dispose();
+			targetLockHook?.Dispose();
 			On_Main.DrawCursor -= DrawNativeCursor;
 			On_Main.DrawThickCursor -= DrawNativeCursorBorder;
 			On_Main.Draw -= DrawTitleCursor;
@@ -71,6 +74,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		if (MobileInventorySystem.Enabled)
 			MobileControlsSession.Get<MobileInventorySystem>().ReadPointer();
 		MobileWorldInteraction.UpdateInput();
+		MobileTargetLock.SampleCursor();
 		MobileJoystickInput.ApplyGameplayTriggers();
 		// Apply the chord after ordinary right-click handling, which can suppress left-click.
 		MobileMouseButtons.Apply(MobileJoystickInput.IsActionDown(MobileControlAction.MouseMiddle),
@@ -250,7 +254,8 @@ public partial class MobileJoystickSystem : MobileSystem
 				MobileControlAction.PerformanceDisplay => MobilePerformanceHud.Visible,
 				_ => MobileJoystickInput.IsActionDown(button.Action)
 			};
-			if (CustomControlTextures.Draw(spriteBatch, button.CustomTexture, button.Center, new Vector2(button.Radius * 2), active ? Color.White : color)) continue;
+			if (!MobileControlArtwork.ShowLockedTarget(button.Action) && CustomControlTextures.Draw(spriteBatch,
+				button.CustomTexture, button.Center, new Vector2(button.Radius * 2), active ? Color.White : color)) continue;
 			if (button.Appearance != null) {
 				LauncherControlArtwork.DrawStyledButton(spriteBatch, button, color, active, live: true);
 				continue;
@@ -325,8 +330,10 @@ public partial class MobileJoystickSystem : MobileSystem
 			DrawTouchCrosshair(spriteBatch, target, layout.Scale, Color.White);
 		}
 
-		if (!inventoryOverlay || MobileJoystickInput.ShowOnInventoryOverlay(MobileJoystickInput.ActiveRadial.Button))
-			DrawRadialControl(spriteBatch, color);
+		foreach (var radial in MobileJoystickInput.ActiveRadials) {
+			if (!inventoryOverlay || MobileJoystickInput.ShowOnInventoryOverlay(radial.Button))
+				DrawRadialControl(spriteBatch, color, radial);
+		}
 		DrawStatusText(spriteBatch, layout);
 	}
 
@@ -356,11 +363,9 @@ public partial class MobileJoystickSystem : MobileSystem
 				DrawHotbarIcon(spriteBatch, layout.SettingsButton, "Settings", MobileJoystickInput.IsActionDown(MobileControlAction.Settings), buttonColor);
 		}
 
-		bool drewSlot = false;
-		for (int i = 0; i < 10; i++) {
+		var pointer = new Point(Main.mouseX, Main.mouseY);
+		for (int i = 0; i < MobileHotbarLayout.SlotCount; i++) {
 			Rectangle slot = layout.GetSlot(i);
-			if (MobileControlAvoidance.Obscures(slot)) continue;
-			drewSlot = true;
 			bool selected = player.selectedItem == i;
 			Item item = player.inventory[i];
 			MobileInventorySystem.DrawMobileHotbarBackground(spriteBatch, slot, selected, item);
@@ -368,7 +373,7 @@ public partial class MobileJoystickSystem : MobileSystem
 				DrawItemInSlot(spriteBatch, item, slot, scale);
 			}
 
-			if (slot.Contains(Main.mouseX, Main.mouseY)) {
+			if (slot.Contains(pointer) && !MobileExternalUiSystem.BlocksInventory(pointer.ToVector2())) {
 				player.mouseInterface = true;
 				if (!MobileTouchInput.UsingTouch && !MobileMenuSystem.DrawingEditorHud) {
 					if (!item.IsAir) {
@@ -391,7 +396,7 @@ public partial class MobileJoystickSystem : MobileSystem
 				}
 			}
 		}
-		if (drewSlot) MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Hotbar, layout.Bounds);
+		MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Hotbar, layout.Bounds);
 	}
 
 	private void DrawHotbarIcon(SpriteBatch spriteBatch, Rectangle bounds, string textureName, bool active, Color color)

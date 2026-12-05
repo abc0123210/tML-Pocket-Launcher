@@ -7,10 +7,8 @@ namespace MobileJoystick;
 
 public partial class MobileJoystickSystem
 {
-	private void DrawRadialControl(SpriteBatch spriteBatch, Color color)
+	private void DrawRadialControl(SpriteBatch spriteBatch, Color color, MobileRadialControl radial)
 	{
-		MobileRadialControl radial = MobileJoystickInput.ActiveRadial;
-		if (!radial.Active) return;
 		bool potions = radial.Button.Action == MobileControlAction.QuickPotions;
 		bool custom = radial.Button.Action == MobileControlAction.RadialMenu;
 		Vector2 center = radial.Button.Center;

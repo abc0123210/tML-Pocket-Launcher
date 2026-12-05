@@ -77,10 +77,20 @@ class WorkshopContentInstaller(
     }
 
     private fun sameLoaderBranch(candidate: String, active: String?): Boolean {
-        fun branch(value: String?) = value?.removePrefix("tModLoader ")?.trim()?.removePrefix("v")
-            ?.split('.')?.take(2)?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 }
-        val target = branch(active) ?: return false
-        return branch(candidate) == target
+        fun parsed(value: String?): Long? {
+            val numeric = value?.trim()?.removePrefix("tModLoader ")?.removePrefix("v") ?: return null
+            if (!numeric.matches(Regex("[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}"))) return null
+            return versionKey(numeric)
+        }
+        fun stream(v: Long) = when {
+            v < versionKey("0.12") -> 1
+            v < versionKey("2022.10") -> 2
+            v < versionKey("2023.3.85") -> 0
+            else -> 3
+        }
+        val built = parsed(candidate) ?: return false
+        val target = parsed(active) ?: return false
+        return stream(target) != 0 && stream(built) == stream(target) && built / 100_000_000 <= target / 100_000_000
     }
 
     private fun versionKey(value: String): Long =

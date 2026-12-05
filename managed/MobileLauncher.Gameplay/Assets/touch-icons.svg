@@ -192,6 +192,11 @@
       <path d="M3.5 10.5h25v3h-4v2h-4v2h-3v4h-3v-4h-3v-2h-4v-2h-4Z" fill="#ffc34d" />
       <path d="M6 11h20v2H6Z" fill="#fff398" />
     </g>
+    <g id="target-locked" data-sprites="MobileControls/PhoneTargetLockedGlyph">
+      <path d="M10 3h12v3h-2v2h-2v2h-4V8h-2V6h-2ZM1 18h11v11H9v-2H7v-2H5v-2H3v-2H1ZM20 18h11v3h-2v2h-2v2h-2v2h-2v2h-3Z" fill="#703425" />
+      <path d="M12 5h8v1h-2v2h-4V6h-2ZM3 20h7v7H9v-2H7v-2H5v-2H3ZM22 20h7v1h-2v2h-2v2h-2v2h-1Z" fill="#ffc34d" />
+      <path d="M13 5h6v1h-6ZM5 20h4v3H7v-1H5ZM23 20h4v2h-2v1h-2Z" fill="#fff398" />
+    </g>
     <g id="aim" data-sprites="MobileControls/PhoneAimCross MobileControls/AimReticle MobileControls/WorldAimCross">
       <path d="M13 5h6v8h8v6h-8v8h-6v-8H5v-6h8Z" fill="#24223b" />
       <path d="M14.5 6.5h3v8h8v3h-8v8h-3v-8h-8v-3h8Z" fill="#c7c3ec" />

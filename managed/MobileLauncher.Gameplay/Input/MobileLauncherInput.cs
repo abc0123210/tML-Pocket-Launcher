@@ -100,7 +100,7 @@ internal static partial class MobileJoystickInput
 				MobileControlButton? hit = null;
 				for (int i = launcherButtonOrderScratch.Count - 1; i >= 0; i--) {
 					MobileControlButton candidate = launcherButtonOrderScratch[i];
-					if (!candidate.Contains(contact.Position) || !CanActivateCustomButton(candidate, contact)) continue;
+					if (!candidate.Contains(contact.Position)) continue;
 					if (HasLauncherGestureForControl(candidate.Id)) continue;
 					hit = candidate; break;
 				}

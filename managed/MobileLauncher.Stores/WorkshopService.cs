@@ -107,13 +107,15 @@ internal static class WorkshopService
         var service = client.GetHandler<SteamUnifiedMessages>()!.CreateService<PublishedFile>();
         var request = new CPublishedFile_QueryFiles_Request {
             appid = 1281930, creator_appid = 1281930, page = 1, numperpage = 2,
-            filetype = 0, return_kv_tags = true, return_metadata = true
+            filetype = 0, return_details = true, return_kv_tags = true, return_metadata = true
         };
         request.required_kv_tags.Add(new() { key = "name", value = name });
         var response = await service.QueryFiles(request).ToTask().WaitAsync(ct);
         if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
-        if (response.Body.total != 1 || response.Body.publishedfiledetails.Count != 1) return null;
+        if (response.Body.total > 1 || response.Body.publishedfiledetails.Count != 1) return null;
         var item = response.Body.publishedfiledetails[0];
+        if (item.publishedfileid != 0 && (item.consumer_appid == 0 || item.kvtags.Count == 0))
+            item = await GetDetailsAsync(client, 1281930, item.publishedfileid, ct);
         return item.consumer_appid == 1281930 && item.publishedfileid != 0 && !item.banned &&
             item.kvtags.Any(tag => tag.key == "name" && tag.value == name) ? item : null;
     }
@@ -129,7 +131,16 @@ internal static class WorkshopService
             var item = await FindModAsync(client, name, ct);
             if (item == null) continue;
             string? Tag(string key) => item.kvtags.FirstOrDefault(tag => tag.key == key)?.value;
-            var latest = CompatibleModVersion(Tag("versionsummary"), Tag("modloaderversion"), Tag("version"), mod["loader"]?.GetValue<string>());
+            var summary = Tag("versionsummary");
+            const string marker = "[quote=GithubActions(Don't Modify)]Version Summary:";
+            var description = item.file_description ?? "";
+            var start = description.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (start >= 0) {
+                start += marker.Length;
+                var end = description.IndexOf("[/quote]", start, StringComparison.OrdinalIgnoreCase);
+                if (end > start) summary += ";" + description[start..end].Trim();
+            }
+            var latest = CompatibleModVersion(summary, Tag("modloaderversion"), Tag("version"), mod["loader"]?.GetValue<string>());
             if (latest == null || !Version.TryParse(mod["version"]?.GetValue<string>(), out var installed)) continue;
             results[name] = new JsonObject { ["id"] = item.publishedfileid.ToString(), ["version"] = latest.ToString(), ["update"] = latest > installed };
         }
@@ -141,13 +152,18 @@ internal static class WorkshopService
         static Version? Parse(string? value) => Version.TryParse(value?.Replace("tModLoader ", "").Trim().TrimStart('v'), out var parsed) ? parsed : null;
         var target = Parse(active);
         if (target == null) return null;
+        // The same Terraria release stream spans many monthly tModLoader builds.
+        static int Stream(Version v) => v < new Version(0, 12) ? 1 : v < new Version(2022, 10) ? 2
+            : v < new Version(2023, 3, 85) ? 0 : 3;
+        var stream = Stream(target);
+        if (stream == 0) return null;
+        var targetMonth = new Version(target.Major, target.Minor);
         var releases = (summary ?? "").Split(';').Append($"{loader}:{version}")
             .Select(pair => pair.Split(':'))
             .Where(parts => parts.Length == 2)
             .Select(parts => (Loader: Parse(parts[0]), Mod: Parse(parts[1])))
-            .Where(pair => pair.Loader?.Major == target.Major && pair.Loader.Minor == target.Minor && pair.Mod != null);
-        // tModLoader uses the year and month to identify the release branch.
-        // A mod built on a newer patch in that same branch is still eligible.
+            .Where(pair => pair.Loader is { } built && Stream(built) == stream
+                && new Version(built.Major, built.Minor) <= targetMonth && pair.Mod != null);
         return releases.OrderByDescending(pair => pair.Mod).FirstOrDefault().Mod;
     }
 

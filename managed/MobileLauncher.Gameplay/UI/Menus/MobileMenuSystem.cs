@@ -446,7 +446,7 @@ public partial class MobileMenuSystem : MobileSystem
 		slider = dropdown = null;
 		scrolling = false;
 		interfaceToolbarPressed = interfaceToolbarDragging = false;
-		toolbarMoving = toolbarSizing = toolbarOwnsPointer = false;
+		toolbarPressed = toolbarMoving = toolbarOwnsPointer = false;
 	}
 
 	private void ReadPointer()
@@ -1081,7 +1081,23 @@ public partial class MobileMenuSystem : MobileSystem
 		bool editingCustom = touchEditorTab == 2 && touchEditorView != TouchEditorView.Overview;
 		editorInputBlocked = touchEditorView is TouchEditorView.ActionPicker or TouchEditorView.CopyPicker || presetPickerOpen;
 		bool modalBlocked = editorInputBlocked;
-		if (editingCustom && SelectedCustomControl() is { } propertyOwner && CustomPropertyBounds(propertyOwner).Contains(pressPosition.ToPoint())) editorInputBlocked = true;
+		if (touchEditorView == TouchEditorView.Edit && !modalBlocked && SelectedCustomControl() is { } propertyOwner) {
+			Rectangle panel = CustomPropertyBounds(propertyOwner);
+			if (pressed) {
+				propertyMoving = PropertyGrip(panel).Contains(pressPosition.ToPoint());
+				propertyGrab = pressPosition - new Vector2(panel.X, panel.Y);
+			}
+			if (propertyMoving) {
+				int gap = PropertyEdgeGap();
+				Vector2 target = pointer - propertyGrab - new Vector2(gap);
+				propertyPosition = new Vector2(
+					Math.Clamp(target.X / Math.Max(1, width - panel.Width - 2 * gap), 0f, 1f),
+					Math.Clamp(target.Y / Math.Max(1, height - panel.Height - 2 * gap), 0f, 1f));
+				consumed = editorInputBlocked = true;
+				if (released || !down) propertyMoving = false;
+			}
+			if (panel.Contains(pressPosition.ToPoint())) editorInputBlocked = true;
+		} else propertyMoving = false;
 		LayoutTouchToolbar(width, height, editingCustom, editorInputBlocked);
 		layout = new MobileMenuLayout(normalLayout, toolbarPixels);
 		try {
@@ -1095,7 +1111,7 @@ public partial class MobileMenuSystem : MobileSystem
 		if (Hit(background)) showEditorBackground = !showEditorBackground;
 		if (Hit(hud)) showTouchEditorHud = !showTouchEditorHud;
 		bool onPreviewSwitch = background.Contains(pressPosition.ToPoint()) || hud.Contains(pressPosition.ToPoint());
-		if (onPreviewSwitch) { editorInputBlocked = modalBlocked = true; }
+		if (onPreviewSwitch && !editorInputBlocked) { editorInputBlocked = modalBlocked = true; }
 
 		if (!editingCustom) {
 			Rectangle simple = EditorAt(10, 10, 172, 44);
@@ -1316,12 +1332,14 @@ public partial class MobileMenuSystem : MobileSystem
 					launcher: control.Launcher, dimensions: control.Launcher?.Dimensions(PlayerInput.RealScreenHeight, control.Size) ?? default,
 					customTexture: control.CustomTexture, appearance: control.Appearance, name: control.Name), color * opacity, held || selected)) continue;
 			if (control.Launcher != null) {
-				LauncherControlArtwork.Draw(sb, new MobileControlButton(MobileControlAction.LauncherControl, "", center, radius, control.Id,
+				var launcherAction = control.Launcher.Flag("nativeButton") ? control.Action : MobileControlAction.LauncherControl;
+				LauncherControlArtwork.Draw(sb, new MobileControlButton(launcherAction, "", center, radius, control.Id,
 					launcher: control.Launcher, dimensions: control.Launcher.Dimensions(PlayerInput.RealScreenHeight, control.Size),
 					customTexture: control.CustomTexture), Color.White * opacity, selected);
 				continue;
 			}
-			if (CustomControlTextures.Draw(sb, control.CustomTexture, center, new Vector2(radius * 2), color * opacity)) continue;
+			if (!(control.Kind == MobileCustomControlKind.Button && MobileControlArtwork.ShowLockedTarget(control.Action))
+				&& CustomControlTextures.Draw(sb, control.CustomTexture, center, new Vector2(radius * 2), color * opacity)) continue;
 			if (control.Appearance is { } appearance) {
 				if (control.Kind == MobileCustomControlKind.Joystick)
 					LauncherControlArtwork.DrawStyledStick(sb, appearance, center, radius, PreviewStickOffset(center, radius), color * opacity, held);
@@ -1350,7 +1368,6 @@ public partial class MobileMenuSystem : MobileSystem
 				? MobileJoystickLayout.GetDefaultTexture(control.Kind == MobileCustomControlKind.RadialMenu ? MobileControlAction.RadialMenu : control.Action)
 				: control.TextureName;
 			if (control.Action == MobileControlAction.AimModeToggle) texture = MobileJoystickInput.AimAndUseMode ? "AimUseMode" : "PhoneInteractGlyph";
-			if (control.Action == MobileControlAction.TargetLockToggle) texture = MobileJoystickInput.TargetLockEnabled ? "TargetLockOff" : "TargetLockOn";
 			if (control.Action == MobileControlAction.SmartCursor) texture = MobileJoystickInput.SmartCursorEnabled ? "SmartCursorOff" : "SmartCursor";
 			if (control.Action is MobileControlAction.Interact or MobileControlAction.UseItem) texture = "ItemButtonFrame";
 			DrawControlTexture(sb, texture, center, radius * 2f, color * opacity);
@@ -1414,12 +1431,16 @@ public partial class MobileMenuSystem : MobileSystem
 	private MobileCustomControl SelectedCustomControl()
 		=> editorDraft?.Controls?.FirstOrDefault(control => control.Id == selectedControlId);
 
+	private Vector2? propertyPosition;
+	private Vector2 propertyGrab;
+	private bool propertyMoving;
+
 	private Rectangle CustomPropertyBounds(MobileCustomControl control)
 	{
 		float s = layout.Scale;
 		int width = (int)(440 * s);
 		int rowsHeight = control.Launcher != null ? (control.Launcher.Type == "button" ? 156 : 108)
-			: control.Kind == MobileCustomControlKind.RadialMenu ? 284 : control.Kind == MobileCustomControlKind.Joystick ? 156 : 204;
+			: control.Kind == MobileCustomControlKind.RadialMenu ? 284 : 156;
 		rowsHeight += 48; // Per-control inventory visibility.
 		if (ModNameKey(control) != null) rowsHeight += 48;
 		if (control.Appearance != null && control.Launcher == null) rowsHeight += 48;
@@ -1428,17 +1449,25 @@ public partial class MobileMenuSystem : MobileSystem
 		Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, radius);
 		float cx = center.X;
 		float cy = center.Y;
-		int gap = Math.Max(4, (int)(8 * s));
+		int gap = PropertyEdgeGap();
+		if (propertyPosition is Vector2 location) {
+			int travelX = Math.Max(0, PlayerInput.RealScreenWidth - width - 2 * gap);
+			int travelY = Math.Max(0, PlayerInput.RealScreenHeight - height - 2 * gap);
+			return new Rectangle(gap + (int)MathF.Round(location.X * travelX), gap + (int)MathF.Round(location.Y * travelY), width, height);
+		}
 		int left = cx < PlayerInput.RealScreenWidth * .5f ? (int)(cx + radius + gap) : (int)(cx - radius - gap - width);
 		left = Math.Clamp(left, gap, Math.Max(gap, PlayerInput.RealScreenWidth - width - gap));
-		int minimumTop = Math.Min(PlayerInput.RealScreenHeight - height - gap, (int)(14 * s + 244 * s + gap));
-		int top = Math.Clamp((int)(cy - height * .5f), Math.Max(gap, minimumTop), Math.Max(gap, PlayerInput.RealScreenHeight - height - gap));
+		int top = Math.Clamp((int)(cy - height * .5f), gap, Math.Max(gap, PlayerInput.RealScreenHeight - height - gap));
 		return new Rectangle(left, top, width, height);
 	}
 
 	private Rectangle PropertyAt(Rectangle panel, float x, float y, float width, float height) => new(
 		panel.X + (int)(x * layout.Scale), panel.Y + (int)(y * layout.Scale),
 		Math.Max(1, (int)(width * layout.Scale)), Math.Max(1, (int)(height * layout.Scale)));
+
+	private int PropertyEdgeGap() => Math.Max(4, (int)(8 * layout.Scale));
+
+	private Rectangle PropertyGrip(Rectangle panel) => PropertyAt(panel, 10, 8, 88, 46);
 
 	private Rectangle CustomSizeSlider(Rectangle panel)
 		=> PropertyAt(panel, 218, 22, 198, 20);
@@ -1471,7 +1500,11 @@ public partial class MobileMenuSystem : MobileSystem
 		if (control == null || touchEditorView != TouchEditorView.Edit) return;
 		Rectangle panel = CustomPropertyBounds(control);
 		DrawEditorPanel(sb, panel);
-		DrawPropertyRow(sb, panel, 8, 46, T("SizeLabel"));
+		DrawEditorSurface(sb, PropertyAt(panel, 10, 8, 420, 46), true);
+		Rectangle grip = PropertyGrip(panel);
+		DrawEditorSurface(sb, grip, propertyMoving);
+		NativeControlTheme.Glyph(sb, "Hand", new Vector2(grip.Center.X, grip.Center.Y), 28 * layout.Scale, Color.White);
+		Label(sb, T("SizeLabel"), PropertyAt(panel, 108, 8, 100, 46), .68f);
 		Rectangle track = CustomSizeSlider(panel);
 		float amount = (control.Size - MobileCustomControls.MinimumSize) / (MobileCustomControls.MaximumSize - MobileCustomControls.MinimumSize);
 		Rectangle rail = new(track.X, track.Center.Y - (int)(7 * layout.Scale), track.Width, (int)(14 * layout.Scale));
@@ -1504,15 +1537,10 @@ public partial class MobileMenuSystem : MobileSystem
 			DrawCustomDeleteRow(sb, panel, deleteY, 42);
 		}
 		else if (control.Kind == MobileCustomControlKind.Button) {
-			bool multitouch = DrawCustomToggleRow(sb, panel, firstRow, "MultitouchLabel", "Hand", control.Multitouch);
-			if (multitouch != control.Multitouch) {
-				control.Multitouch = multitouch;
-				RecordCustomEdit();
-			}
-			Rectangle action = PropertyAt(panel, 10, secondRow, 420, 42);
+			Rectangle action = PropertyAt(panel, 10, firstRow, 420, 42);
 			DrawPropertyActionRow(sb, action, CustomBindingLabel(control.Action, control.ModKeybind, control.KeyboardKey), control.Action);
 			if (Hit(action)) OpenBindingPicker(-1);
-			DrawCustomDeleteRow(sb, panel, DrawAppearanceRow(sb, control, panel, secondRow + 48), 42);
+			DrawCustomDeleteRow(sb, panel, DrawAppearanceRow(sb, control, panel, secondRow), 42);
 		}
 		else if (control.Kind == MobileCustomControlKind.Joystick) {
 			Rectangle role = PropertyAt(panel, 10, firstRow, 420, 42);
@@ -2102,6 +2130,8 @@ public partial class MobileMenuSystem : MobileSystem
 		if (config == null) return;
 		MobileCustomControls.EnsureInitialized(config);
 		selectedCustomPreset = Math.Clamp(selectedCustomPreset, 0, MobileCustomControls.PresetCount - 1);
+		propertyPosition = null;
+		propertyMoving = false;
 		editorDraft = MobileCustomControls.Clone(CustomOverviewPreset(config));
 		if (editorDraft.UseMobileLayoutPositions) {
 			int width = PlayerInput.RealScreenWidth, height = PlayerInput.RealScreenHeight;
@@ -2458,14 +2488,19 @@ public partial class MobileMenuSystem : MobileSystem
 		Label(sb, text, r, font, true);
 	}
 
-	private void Label(SpriteBatch sb, string text, Rectangle r, float font, bool center = false, Color? color = null, bool right = false, bool display = false)
+	private void Label(SpriteBatch sb, string text, Rectangle r, float font, bool center = false, Color? color = null, bool right = false, bool display = false, (int Start, int End)? selection = null)
 	{
 		font *= MobileUiMetrics.FontScale;
 		if (display) font *= MobileUiMetrics.DisplayFontScale;
 		if (page == Page.TouchEditor) font *= 1.45f;
 		DynamicSpriteFont face = display ? FontAssets.DeathText.Value : FontAssets.MouseText.Value;
 		Vector2 size = face.MeasureString(text);
-		float scale = Math.Min(font*layout.Scale, (r.Width-10*layout.Scale)/Math.Max(1,size.X));
+		const string caretGlyph = "|";
+		const float caretGap = 4f;
+		bool hasCaret = selection is { } span && span.Start == span.End;
+		float caretWidth = hasCaret ? face.MeasureString(caretGlyph).X : 0f;
+		float lineWidth = size.X + (hasCaret ? caretWidth + 2 * caretGap : 0f);
+		float scale = Math.Min(font*layout.Scale, (r.Width-10*layout.Scale)/Math.Max(1,lineWidth));
 		int top = int.MaxValue, bottom = int.MinValue, lineTop = 0;
 		foreach (char c in text) {
 			if (c == '\n') { lineTop += face.LineSpacing; continue; }
@@ -2474,12 +2509,35 @@ public partial class MobileMenuSystem : MobileSystem
 			bottom = Math.Max(bottom, lineTop + glyph.Padding.Y + glyph.Glyph.Height);
 		}
 		float middle = top == int.MaxValue ? size.Y / 2 : (top + bottom) / 2f;
-		Vector2 position = new(right ? r.Right - size.X * scale : center ? r.Center.X - size.X * scale / 2 : r.X, r.Center.Y - middle * scale);
+		Vector2 position = new(right ? r.Right - lineWidth * scale : center ? r.Center.X - lineWidth * scale / 2 : r.X, r.Center.Y - middle * scale);
 		position = new Vector2(MathF.Round(position.X), MathF.Round(position.Y));
 		int border = Math.Max(1, (int)MathF.Round(layout.Scale));
-		for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-			if (x != 0 || y != 0) sb.DrawString(face, text, position + new Vector2(x * border, y * border), Color.Black, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
-		sb.DrawString(face, text, position, color ?? Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+		void DrawRun(string run, Vector2 origin, Color tint) {
+			if (run.Length == 0) return;
+			for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+				if (x != 0 || y != 0) sb.DrawString(face, run, origin + new Vector2(x * border, y * border), Color.Black, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+			sb.DrawString(face, run, origin, tint, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+		}
+		if (selection is { } range) {
+			int Offset(int index) => (int)MathF.Round(position.X + face.MeasureString(text[..Math.Clamp(index, 0, text.Length)]).X * scale);
+			int start = Offset(range.Start), end = Offset(range.End);
+			if (hasCaret) {
+				int split = Math.Clamp(range.Start, 0, text.Length);
+				DrawRun(text[..split], position, color ?? Color.White);
+				if (Environment.TickCount64 % 1000 < 500) {
+					float caretMiddle = face.SpriteCharacters.TryGetValue(caretGlyph[0], out var glyph)
+						? glyph.Padding.Y + glyph.Glyph.Height / 2f : face.MeasureString(caretGlyph).Y / 2f;
+					float caretY = MathF.Round(r.Center.Y - caretMiddle * scale);
+					DrawRun(caretGlyph, new Vector2(start + caretGap * scale, caretY), Color.White);
+				}
+				DrawRun(text[split..], new Vector2(start + (caretWidth + 2 * caretGap) * scale, position.Y), color ?? Color.White);
+				return;
+			}
+			int h = Math.Max(1, (int)(r.Height * .65f));
+			var mark = new Rectangle(Math.Min(start, end), r.Center.Y - h / 2, Math.Max(border, Math.Abs(end - start)), h);
+			sb.Draw(TextureAssets.MagicPixel.Value, mark, Color.CornflowerBlue * .65f);
+		}
+		DrawRun(text, position, color ?? Color.White);
 	}
 
 	private void Nine(SpriteBatch sb, string name, Rectangle destination, Color tint, int border = 12)

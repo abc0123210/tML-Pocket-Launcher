@@ -1,4 +1,3 @@
-import { gogCardDimensions } from './gog';
 import { releaseInfo, releaseChannel } from '../../domain/tml-release';
 import './terraria-library.css';
 import { LabeledSelect, Select } from '../../components/form-controls';
@@ -43,7 +42,7 @@ export function NativeGamesPage() {
     openingGog.current = true;
     setGogPending(true);
     try {
-      const authorized = await nativeRequest('store.gog.authorize', gogCardDimensions());
+      const authorized = await nativeRequest('store.gog.authorize');
       if (authorized !== false) accounts('gog');
     } catch (failure) {
       notify(t(failure instanceof Error ? failure.message : 'GOG 登录失败'));

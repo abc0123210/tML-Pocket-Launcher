@@ -198,10 +198,12 @@ private fun ControlPackLibrary(ui: LauncherUi) {
         Box(modifier.padding(inset)) {
             when {
                 operation == "save" -> NewControlPack(ui, !busy, { operation = "" }) { packAction("save", it) }
-                operation in listOf("import", "export") -> PackFilePane(ui, operation == "export", selected?.optString("name").orEmpty(), busy,
+                operation == "import" -> LauncherImportScreen({ if (!busy) operation = "" }) {
+                    PackFilePane(ui, false, "", busy, { operation = "" }) { packAction("import", it) }
+                }
+                operation == "export" -> PackFilePane(ui, true, selected?.optString("name").orEmpty(), busy,
                     { operation = "" }) { args ->
-                    if (operation == "export") args.put("id", selectedId)
-                    packAction(operation, args)
+                    packAction("export", args.put("id", selectedId))
                 }
                 error.isNotBlank() -> Column { Text(ui.t(error)); PackButton(ui.t("刷新")) { revision++ } }
                 selected == null -> Column {

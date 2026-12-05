@@ -263,19 +263,18 @@ internal fun LibraryTextures(ui: LauncherUi) {
     }
     val topInset = LocalLiquidTopInset.current
     LazyVerticalGrid(GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = topInset + 4.dp, bottom = 8.dp),
+        contentPadding = PaddingValues(top = topInset + 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-            LibraryActions {
-                LibraryLocalResourceTabs(ui, textures = true)
-                Box(Modifier.width(172.dp)) { LibraryField(ui.t("搜索本地资源"), query) { query = it } }
-                LibraryImportButton(ui, "texture", "导入材质") { revision++ }
-                LibraryButton(ui.t("刷新"), !loading) { revision++ }
-            }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error.isNotEmpty()) Text(ui.t(error), color = MaterialTheme.colorScheme.error)
-            if (!loading && error.isEmpty() && visible.isEmpty()) Text(ui.t(if (entries.isEmpty()) "还没有资源" else "没有匹配的资源"))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryManagementToolbar(ui, true, query, { query = it }, ui.t("搜索本地资源")) { _ ->
+                    LibraryImportButton(ui, "texture", "导入材质") { revision++ }
+                    LibrarySurfaceButton(ui.t("刷新"), enabled = !loading, onClick = { revision++ },
+                        modifier = Modifier.height(44.dp))
+                }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error.isNotEmpty()) Text(ui.t(error), color = MaterialTheme.colorScheme.error)
+                if (!loading && error.isEmpty() && visible.isEmpty()) Text(ui.t(if (entries.isEmpty()) "还没有资源" else "没有匹配的资源"))
             }
         }
         items(visible, key = { it.optBoolean("archived").toString() + "/" + it.getString("file") }) { entry ->

@@ -456,6 +456,21 @@ public partial class MobileInventorySystem
 		cursor.Emit(OpCodes.Brtrue, afterIcon);
 	}
 
+	private bool IsHighlightedDropSlot(InventoryGestureSlot slot)
+	{
+		if (slot.Locked || editorRendering || toolsBlockFrame) return false;
+		if (magicDragging && magicDragPreview is { IsAir: false })
+			return slot.Bounds.Contains(magicDragPos.ToPoint()) && !MobileExternalUiSystem.BlocksInventory(magicDragPos)
+				&& slot.Accepts(magicDragPreview);
+		if (!dragging || dragSource is not { } source || !slot.Bounds.Contains(pointer.ToPoint())
+			|| MobileExternalUiSystem.BlocksInventory(pointer) || source.SameSlot(slot)) return false;
+		Point point = pointer.ToPoint();
+		if (splitSource.HasValue && SplitPanel.Contains(point) || TrashPanelVisible && TrashPanelBounds.Contains(point)
+			|| MobileShop && layout.ShopArea.Contains(point)) return false;
+		return slot.Accepts(source.Item) && (slot.Item.IsAir || slot.Item.type == source.Item.type
+			|| !source.Locked && source.Accepts(slot.Item));
+	}
+
 	private void DrawInventoryDragPreview()
 	{
 		bool previewDrag = dragging && dragSource.HasValue && dragItem != null && !dragItem.IsAir;
@@ -472,15 +487,6 @@ public partial class MobileInventorySystem
 			position = pointer;
 		}
 		else if (previewMagicOut) {
-			if (!MobileExternalUiSystem.BlocksInventory(magicDragPos)) {
-				Point hoverPoint = magicDragPos.ToPoint();
-				foreach (var candidate in gestureSlots) {
-					if (!candidate.Locked && candidate.Bounds.Contains(hoverPoint)) {
-						Border(candidate.Bounds, Color.Gold);
-						break;
-					}
-				}
-			}
 			preview = magicDragPreview;
 			position = magicDragPos;
 		}
@@ -492,6 +498,13 @@ public partial class MobileInventorySystem
 		Rectangle r = layout.At(0, 0, 48, 48);
 		r.X = (int)position.X - r.Width / 2;
 		r.Y = (int)position.Y - ((previewDrag || previewMagicOut) ? r.Height / 2 : r.Height);
+		if (previewMagicOut || previewDrag && touchInput) {
+			// Keep the touched cell visible. Move only the sprite, never the drop point.
+			r.X += position.X < layout.SafeViewport.Center.X ? r.Width : -r.Width;
+			r.Y += r.Height / 2;
+			r.X = Math.Clamp(r.X, layout.SafeViewport.Left, Math.Max(layout.SafeViewport.Left, layout.SafeViewport.Right - r.Width));
+			r.Y = Math.Clamp(r.Y, layout.SafeViewport.Top, Math.Max(layout.SafeViewport.Top, layout.SafeViewport.Bottom - r.Height));
+		}
 		float previousScale = Main.inventoryScale;
 		int savedStack = preview.stack;
 		try {

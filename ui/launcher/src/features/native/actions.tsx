@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui';
 import { useTranslation } from '../../i18n';
 import { useLauncher, type LauncherContextValue } from '../../state/launcher';
@@ -108,17 +108,26 @@ export function useNativeActions(launcher: LauncherContextValue) {
       ),
     });
   };
-  const accounts = (platform: 'steam' | 'gog') =>
-    platform === 'steam'
-      ? openSteam()
-      : openDialog({
-          title: t('GOG 登录与下载'),
-          description: t(
-            '登录拥有 Terraria 的账户，下载并校验游戏资源。安装时保留现有模组与存档。',
-          ),
-          body: <NativeGogPanel />,
-          surface: 'gog',
-        });
+  const openingGog = useRef(false);
+  const accounts = async (platform: 'steam' | 'gog') => {
+    if (platform === 'steam') return openSteam();
+    if (openingGog.current) return;
+    openingGog.current = true;
+    try {
+      const { gog } = await nativeRequest<{ gog: { phase: string } }>('store.status');
+      if (gog.phase !== 'ready' && (await nativeRequest('store.gog.authorize')) === false) return;
+      openDialog({
+        title: t('GOG 登录与下载'),
+        description: t('登录拥有 Terraria 的账户，下载并校验游戏资源。安装时保留现有模组与存档。'),
+        body: <NativeGogPanel />,
+        surface: 'gog',
+      });
+    } catch (error) {
+      notify(t(error instanceof Error ? error.message : 'GOG 登录失败'));
+    } finally {
+      openingGog.current = false;
+    }
+  };
   const addMods = () => openDialog({
     title: t('导入'),
     description: t('选择要导入的文件类型。'),

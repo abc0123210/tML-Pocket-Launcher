@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using MonoMod.RuntimeDetour;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Xna.Framework;
@@ -19,11 +21,19 @@ public sealed class MobileTextInputSystem : MobileSystem
     private static object owner;
     private static bool started;
     private static bool manualKeyboard;
+    private Hook startTextHook, stopTextHook;
+    private static bool fnaField;
+    [ThreadStatic] private static bool managingFna;
 
     [DllImport("main", EntryPoint = "tml_pocket_bridge_take_keyboard_request")]
     private static extern int TakeKeyboardRequest();
-    private static bool readByField;
+    [DllImport("main", EntryPoint = "tml_pocket_bridge_set_ime_visible")]
+    private static extern int SetImeVisible(int request);
+
+    private static bool readByField, retryOnFieldSignal, mouseDown;
     private static ulong inputFrame, lastReadFrame;
+    private static bool RecentField => readByField && inputFrame - lastReadFrame <= 3;
+    private static bool AutoInput => AutoImeEnabled && Main.hasFocus && MobileJoystickConfig.Instance?.EnableMobileControls == true;
     internal static readonly bool AutoImeEnabled = ReadAutoImeEnabled();
     private static bool ReadAutoImeEnabled()
     {
@@ -36,20 +46,16 @@ public sealed class MobileTextInputSystem : MobileSystem
     {
         if (!Main.dedServ) {
             On_Main.GetInputText += ReadText;
+            On_Main.HandleIME += HandleIme;
+            On_PlayerInput.UpdateInput += BeforeUpdateInput;
+            startTextHook = new Hook(typeof(TextInputEXT).GetMethod(nameof(TextInputEXT.StartTextInput)), (Action<Action>)StartFnaInput);
+            stopTextHook = new Hook(typeof(TextInputEXT).GetMethod(nameof(TextInputEXT.StopTextInput)), (Action<Action>)StopFnaInput);
         }
     }
 
     private static string ReadText(On_Main.orig_GetInputText orig, string oldString, bool allowMultiLine)
     {
-        // Foreign text boxes call this same native entry point. Starting SDL
-        // here covers Recipe Browser/Magic Storage without stealing their text.
-        if (MobileJoystickConfig.Instance?.EnableMobileControls == true && Main.hasFocus && AutoImeEnabled
-            && (owner != null || !Main.ingameOptionsWindow)) {
-            lastReadFrame = inputFrame;
-            readByField = true;
-            if (!started || !TextInputEXT.IsTextInputActive()) TextInputEXT.StartTextInput();
-            started = true;
-        }
+        if (AutoInput) ObserveField();
         KeyboardState keyboard = Keyboard.GetState();
         bool control = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
         bool alt = keyboard.IsKeyDown(Keys.LeftAlt) || keyboard.IsKeyDown(Keys.RightAlt);
@@ -92,6 +98,64 @@ public sealed class MobileTextInputSystem : MobileSystem
         return orig(text.ToString(), allowMultiLine);
     }
 
+    // Some mod editors (e.g. ImproveGame) consume Main.keyString directly. Sample
+    // their writing flag before Terraria clears it in PlayerInput.UpdateInput.
+    private static void BeforeUpdateInput(On_PlayerInput.orig_UpdateInput orig)
+    {
+        if (AutoInput && PlayerInput.WritingText) ObserveField();
+        orig();
+    }
+
+    private static void HandleIme(On_Main.orig_HandleIME orig, Main game)
+    {
+        if (AutoInput && PlayerInput.WritingText) ObserveField();
+        // Vanilla chat also calls HandleIME while no chat is open. A mod may
+        // draw its active field later in the same frame; keep its composition alive.
+        if (AutoInput && !PlayerInput.WritingText && (RecentField || fnaField)) return;
+        orig(game);
+    }
+
+    internal static void PointerPressed() => retryOnFieldSignal = started;
+
+    private static void ObserveField()
+    {
+        lastReadFrame = inputFrame;
+        readByField = true;
+        if (!started || retryOnFieldSignal) OpenSession(default);
+    }
+
+    private static void StartFnaInput(Action original)
+    {
+        original();
+        if (managingFna || !AutoInput) return;
+        fnaField = true;
+        if (!started || retryOnFieldSignal) OpenSession(default);
+    }
+
+    private static void StopFnaInput(Action original)
+    {
+        if (!managingFna && fnaField) {
+            fnaField = false;
+            if (owner == null && !RecentField && !HasNativeTextField) { Stop(); return; }
+        }
+        original();
+    }
+
+    private static void OpenSession(Rectangle bounds)
+    {
+        retryOnFieldSignal = false;
+        if (bounds.Width > 0) TextInputEXT.SetInputRectangle(bounds);
+        managingFna = true;
+        try {
+            var service = Platform.Get<IImeService>();
+            if (!service.IsEnabled) service.Enable();
+            if (!TextInputEXT.IsTextInputActive()) TextInputEXT.StartTextInput();
+        }
+        finally { managingFna = false; }
+        // SDL can collect text while GameActivity still requires an explicit show request.
+        started = SetImeVisible(2) >= 0;
+    }
+
     internal static void Focus(object field, Rectangle bounds = default)
     {
         owner = field;
@@ -101,42 +165,29 @@ public sealed class MobileTextInputSystem : MobileSystem
             Stop();
             return;
         }
-        RequestKeyboard(bounds);
+        OpenSession(bounds);
     }
 
     internal static void FocusNativeField(Rectangle bounds)
     {
-        if (MobileJoystickConfig.Instance?.EnableMobileControls != true || !Main.hasFocus
-            || Main.ingameOptionsWindow || !AutoImeEnabled) return;
+        if (!AutoInput) return;
         readByField = true;
         lastReadFrame = inputFrame;
         PlayerInput.WritingText = true;
-        RequestKeyboard(bounds);
-    }
-
-    private static void RequestKeyboard(Rectangle bounds)
-    {
-        if (bounds.Width > 0) TextInputEXT.SetInputRectangle(bounds);
-        var ime = Platform.Get<IImeService>();
-        bool wasEnabled = ime.IsEnabled;
-        Main.instance.HandleIME();
-        // Re-arm ReLogic after a dismissal, even when Terraria's writing flag did not change.
-        if (wasEnabled || !ime.IsEnabled) ime.Enable();
-        if (!TextInputEXT.IsTextInputActive()) TextInputEXT.StartTextInput();
-        started = true;
+        OpenSession(bounds);
     }
 
     internal static void ShowKeyboard()
     {
         // Open chat when playing without a focused text field so the IME has a recipient.
-        if (owner == null && !HasNativeTextField && !(readByField && inputFrame - lastReadFrame <= 3)
+        if (owner == null && !HasNativeTextField && !RecentField && !fnaField && !PlayerInput.WritingText && !MobileExternalUiSystem.HasAnyForeignPanels
             && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI && !Main.mapFullscreen
             && !Main.playerInventory && !Main.LocalPlayer.dead)
             Main.OpenPlayerChat();
 
         manualKeyboard = true;
         PlayerInput.WritingText = true;
-        RequestKeyboard(default);
+        OpenSession(default);
     }
 
     private static bool HasNativeTextField => Main.drawingPlayerChat || Main.editSign || Main.editChest
@@ -147,13 +198,23 @@ public sealed class MobileTextInputSystem : MobileSystem
     {
         if (owner != field) return;
         owner = null;
+        readByField = false;
         Stop();
     }
 
     private static void Stop()
     {
-        if (started) TextInputEXT.StopTextInput();
-        started = false;
+        if (started) {
+            started = false;
+            managingFna = true;
+            try {
+                Platform.Get<IImeService>().Disable();
+                TextInputEXT.StopTextInput();
+            }
+            finally { managingFna = false; }
+            SetImeVisible(0);
+        }
+        retryOnFieldSignal = false;
         manualKeyboard = false;
     }
 
@@ -165,21 +226,31 @@ public sealed class MobileTextInputSystem : MobileSystem
         manualKeyboard = manualKeyboard && Platform.Get<IImeService>().IsEnabled;
         bool autoKeyboard = MobileJoystickConfig.Instance?.EnableMobileControls == true && AutoImeEnabled;
         if (!autoKeyboard && !manualKeyboard) { owner = null; readByField = false; Stop(); return; }
-        if (Main.hasFocus && (manualKeyboard || owner != null || HasNativeTextField || readByField && inputFrame - lastReadFrame <= 3)) {
-            if (!started || !TextInputEXT.IsTextInputActive()) TextInputEXT.StartTextInput();
-            started = true;
-            PlayerInput.WritingText = true;
+        bool down = PlayerInput.MouseInfo.LeftButton == ButtonState.Pressed;
+        if (down && !mouseDown) PointerPressed();
+        mouseDown = down;
+        if (Main.hasFocus && (manualKeyboard || owner != null || HasNativeTextField || RecentField || fnaField)) {
+            if (!started || fnaField && retryOnFieldSignal) OpenSession(default);
+            // Foreign fields own WritingText. Echoing it here would renew our own
+            // observation and keep the keyboard open after their panel closes.
         }
-        else Stop();
+        else {
+            readByField = false;
+            Stop();
+        }
     }
 
-    public override void OnWorldUnload() { owner = null; readByField = false; lastReadFrame = 0; Stop(); }
+    public override void OnWorldUnload() { owner = null; readByField = fnaField = mouseDown = false; lastReadFrame = 0; Stop(); }
     public override void Unload()
     {
         if (!Main.dedServ) {
             On_Main.GetInputText -= ReadText;
-            owner = null;
-            Stop();
+            On_Main.HandleIME -= HandleIme;
+            On_PlayerInput.UpdateInput -= BeforeUpdateInput;
+            OnWorldUnload();
+            stopTextHook?.Dispose();
+            startTextHook?.Dispose();
+            stopTextHook = startTextHook = null;
         }
     }
 }

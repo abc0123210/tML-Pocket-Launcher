@@ -73,25 +73,35 @@ public partial class MobileInventorySystem
 		&& trashEnabled.GetValue(config) is true && trashInstance.GetValue(null) is ModPlayer player
 		&& player.Player == Main.LocalPlayer ? player : null;
 
-	private Rectangle TrashPart(int x, int y, int width = 44, int height = 44)
+	private Rectangle TrashCell(int i)
 	{
 		Rectangle ammo = layout.CoinAmmo(54), safe = layout.SafeViewport;
-		float unit = ammo.Width / 44f;
-		int Px(int value) => (int)MathF.Round(value * unit);
-		int left = ammo.Right + Px(11);
-		if (left + Px(94) > safe.Right) left = layout.CoinAmmo(50).Bounds.Left - Px(105);
-		left = Math.Clamp(left, safe.Left, Math.Max(safe.Left, safe.Right - Px(94)));
-		int top = Math.Clamp(ammo.Top, safe.Top, Math.Max(safe.Top, safe.Bottom - Px(274)));
-		return new Rectangle(left + Px(x), top + Px(y), Math.Max(1, Px(width)), Math.Max(1, Px(height)));
+		int gap = Math.Max(1, (int)MathF.Round(ammo.Width * (2f / 44f)));
+		int pitch = ammo.Width + gap;
+		int width = pitch + ammo.Width;
+		int left = ammo.Right + gap;
+		if (left + width > safe.Right) left = layout.CoinAmmo(50).Bounds.Left - gap - width;
+		left = Math.Clamp(left, safe.Left, Math.Max(safe.Left, safe.Right - width));
+		Rectangle row = layout.CoinAmmo(54 + i / 2);
+		return new Rectangle(left + i % 2 * pitch, row.Center.Y - ammo.Height / 2, ammo.Width, ammo.Height);
 	}
-	private Rectangle TrashPanelBounds => TrashPart(0, 52, 94, 222);
-	private Rectangle TrashCell(int i) => TrashPart(i % 2 * 50, 80 + i / 2 * 50);
+	private Rectangle TrashTitle
+	{
+		get {
+			Rectangle title = layout.CoinAmmoLabel(true);
+			Rectangle first = TrashCell(0);
+			return new Rectangle(first.Left, first.Top - title.Height, TrashCell(1).Right - first.Left, title.Height);
+		}
+	}
+	private Rectangle TrashPanelBounds => Rectangle.Union(TrashTitle, TrashCell(7));
 	private bool TrashPanelVisible => trashOpen && leftPage == 0 && TrashPlayer != null;
 
 	private void DrawTrashButton()
 	{
 		if (TrashPlayer == null) { trashOpen = false; return; }
-		var button = TrashPart(0, 0);
+		var button = TrashCell(0);
+		button.Y = Math.Clamp(layout.LeftAction(8).Bounds.Center.Y - button.Height / 2,
+			layout.SafeViewport.Top, Math.Max(layout.SafeViewport.Top, layout.SafeViewport.Bottom - button.Height));
 		RecordHitArea(button);
 		InventoryButtonSurface(button, trashOpen ? "ToolSelected" : "Tool", Color.White * .86f);
 		Text(T("AutoTrashButton"), button, .75f);
@@ -118,7 +128,7 @@ public partial class MobileInventorySystem
 		if (trashDropConsumed) used = true;
 		var items = trashPage == 0 ? recent : blocked;
 		int start = Math.Max(0, trashPage - 1) * TrashPageSize;
-		Text(trashPage == 0 ? T("AutoTrashRecent") : $"{T("AutoTrashRules")} {trashPage}/{last}", TrashPart(0, 52, 94, 24), .72f);
+		Text(trashPage == 0 ? T("AutoTrashRecent") : $"{T("AutoTrashRules")} {trashPage}/{last}", TrashTitle, .72f);
 		for (int i = 0; i < TrashPageSize; i++) {
 			var bounds = TrashCell(i);
 			var item = start + i < items.Count ? items[start + i] : emptyTrash;
@@ -136,8 +146,8 @@ public partial class MobileInventorySystem
 				Recipe.FindRecipes();
 			}
 		}
-		if (TextButton(TrashPart(0, 232, 44, 42), "<")) trashPage = trashPage == 0 ? last : trashPage - 1;
-		if (TextButton(TrashPart(50, 232, 44, 42), ">")) trashPage = trashPage == last ? 0 : trashPage + 1;
+		if (TextButton(TrashCell(6), "<")) trashPage = trashPage == 0 ? last : trashPage - 1;
+		if (TextButton(TrashCell(7), ">")) trashPage = trashPage == last ? 0 : trashPage + 1;
 	}
 
 	private void StoreTrash(ModPlayer player, Item item)

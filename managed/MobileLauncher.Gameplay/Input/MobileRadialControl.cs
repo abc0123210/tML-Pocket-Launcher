@@ -22,12 +22,14 @@ internal sealed class MobileRadialControl
 		SelectedSlot = -1;
 	}
 
-	public MobileControlAction? Update(MobileTouchContact contact)
+	public MobileControlAction? Update(MobileTouchContact contact, out int releasedSlot)
 	{
+		releasedSlot = -1;
 		if (!Active || contact.Id != ContactId) return null;
 		if (contact.State == TouchLocationState.Invalid) { Reset(); return null; }
 		Selection = Select(contact.Position - Button.Center);
 		if (contact.State != TouchLocationState.Released) return null;
+		releasedSlot = SelectedSlot;
 		MobileControlAction? result = Button.Action is MobileControlAction.QuickPotions or MobileControlAction.RadialMenu ? Selection : null;
 		Reset();
 		return result;

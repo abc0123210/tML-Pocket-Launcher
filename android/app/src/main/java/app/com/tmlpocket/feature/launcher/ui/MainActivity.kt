@@ -49,6 +49,29 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+internal fun applyLauncherImmersiveMode(window: android.view.Window) {
+    if (Build.VERSION.SDK_INT >= 28) {
+        val attributes = window.attributes
+        attributes.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        window.attributes = attributes
+    }
+    if (Build.VERSION.SDK_INT >= 30) {
+        window.setDecorFitsSystemWindows(false)
+        window.insetsController?.apply {
+            hide(WindowInsets.Type.systemBars())
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var controller: LauncherController
     private lateinit var ui: LauncherUi
@@ -183,31 +206,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun enterImmersiveMode() {
-        if (Build.VERSION.SDK_INT >= 28) {
-            val attributes = window.attributes
-            attributes.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
-                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            window.attributes = attributes
-        }
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.apply {
-                hide(WindowInsets.Type.systemBars())
-                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        }
-    }
+    private fun enterImmersiveMode() = applyLauncherImmersiveMode(window)
 
     override fun onStop() {
         controller.observer = null
@@ -330,6 +329,7 @@ class MainActivity : ComponentActivity() {
             }
             "store.gog.authorize" -> {
                 require(gogRequestId == null) { "GOG 授权页面已经打开" }
+                gogRequestId = id
                 controller.request(
                     "store.gog.auth",
                     JSONObject().put("state", java.util.UUID.randomUUID().toString()),
@@ -338,17 +338,9 @@ class MainActivity : ComponentActivity() {
                     result.fold(
                         { value ->
                             runCatching {
-                                    gogRequestId = id
                                     startActivityForResult(
                                         Intent(this, GogLoginActivity::class.java)
-                                             .putExtra("viewportWidth", window.decorView.width)
-                                             .putExtra("viewportHeight", window.decorView.height)
-                                             .putExtra("widthFraction", params.optDouble("widthFraction", 0.78).coerceIn(0.2, 0.96))
-                                             .putExtra("heightFraction", params.optDouble("heightFraction", 0.88).coerceIn(0.25, 0.94))
-                                            .putExtra(
-                                                "url",
-                                                (value as JSONObject).getString("url"),
-                                            ),
+                                            .putExtra("url", (value as JSONObject).getString("url")),
                                         GOG_LOGIN,
                                     )
                                 }
@@ -357,7 +349,10 @@ class MainActivity : ComponentActivity() {
                                     respond(id, Result.failure(it))
                                 }
                         },
-                        { respond(id, Result.failure(it)) },
+                        {
+                            gogRequestId = null
+                            respond(id, Result.failure(it))
+                        },
                     )
                 }
             }

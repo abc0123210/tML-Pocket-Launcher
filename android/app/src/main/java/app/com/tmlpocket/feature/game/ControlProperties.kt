@@ -303,7 +303,6 @@ internal fun ControlProperties(
     ControlRange(ui.t("单个控件大小"), size, .35f..2f) { change("Size" to it) }
     ControlRange(ui.t("控件横向位置"), c.num("X", .5f), 0f..1f) { change("X" to it) }
     ControlRange(ui.t("控件纵向位置"), c.num("Y", .5f), 0f..1f) { change("Y" to it) }
-    ControlToggle(ui.t("允许多点触控"), c.optBoolean("Multitouch", true)) { change("Multitouch" to it) }
     ControlTexturePicker(ui) { image ->
         if (saved == null) change("CustomTexture" to image)
         else
