@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import app.com.tmlpocket.BuildConfig
+import app.com.tmlpocket.R
 import app.com.tmlpocket.core.config.DotnetRuntime
 import app.com.tmlpocket.core.config.EngineEffectsConfig
 import app.com.tmlpocket.core.config.PerfCustomConfig
@@ -64,13 +65,13 @@ internal object RustSettingsPacker {
         SearchHit("Performance and runtime", "Disable child process restrictions", "Check Android Developer options child process restrictions", "child process phantom developer options", flag = "adv"),
         SearchHit("Performance and runtime", "Discord Rich Presence", "Display live biome, boss HP, and multiplayer status on Discord", "discord rpc rich presence", flag = "adv"),
         SearchHit("Performance and runtime", "Launch arguments", "Advanced command-line launch arguments", "launch args arguments", flag = "adv"),
-        SearchHit("Appearance", "Language", "Change the launcher language", "language locale i18n"),
+        SearchHit("Language", "System language", "Change the launcher language", "language locale i18n"),
+        SearchHit("Language", "Offline translation", "Import translation package", "Automatic translation"),
         SearchHit("Appearance", "Theme Mode & Style", "Light/Dark mode, Terraria, Glass, and Liquid Glass styles", "theme dark light tml liquid glass skin"),
         SearchHit("Appearance", "Launcher Orientation", "Display launcher in landscape or portrait orientation", "orientation landscape portrait"),
         SearchHit("Appearance", "Custom Background", "Solid color, custom tint, image, or local video background", "wallpaper background tint video image"),
         SearchHit("Appearance", "Game loading animation", "Custom loading animation (GIF / WebP / MP4)", "loading animation gif webp mp4"),
         SearchHit("Appearance", "Game loading background", "PNG / JPEG / GIF / WebP / MP4", "loading background wallpaper"),
-        SearchHit("Controls", "Offline translation", "Import translation package", "Automatic translation"),
         SearchHit("Controls", "Auto-hide touch controls (KBM)", "Auto-hide touch controls and use desktop hotbar with KBM", "kbm keyboard mouse auto hide hotbar"),
         SearchHit("Controls", "Hide system mouse pointer", "Hide the Android pointer when using a physical mouse or trackpad in-game, keeping Terraria's own pointer. Applies on the next game launch.", "kbm mouse cursor pointer Android hide trackpad"),
         SearchHit("Controls", "Mod Hotkey Wheel", "4-way touch wheel for Rage, Adrenaline, Dash, etc.", "hotkey wheel calamity rage adrenaline dash"),
@@ -212,6 +213,12 @@ internal object RustSettingsPacker {
     // 1. Settings Workspace (+ Standalone Storage / About)
     // -----------------------------------------------------------------------
 
+    private fun LauncherUi.settingsText(key: String): String = when (key) {
+        "Language" -> localizedString(R.string.settings_language)
+        "System language" -> localizedString(R.string.settings_system_language)
+        else -> t(key)
+    }
+
     fun packSettings(
         w: LauncherStateWriter,
         context: Context,
@@ -227,6 +234,7 @@ internal object RustSettingsPacker {
             "about" -> "About"
             else -> when (ui.settingSection) {
                 "Game Rendering" -> "Game Rendering"
+                "Language" -> "Language"
                 "Controls", "Touch & Input", "Game patches" -> "Controls"
                 "Appearance" -> "Appearance"
                 "Storage" -> "Storage"
@@ -237,6 +245,7 @@ internal object RustSettingsPacker {
         val cats = if (standalone) emptyList() else listOf(
             Triple("Performance and runtime", 31, ""),
             Triple("Game Rendering", 17, ""),
+            Triple("Language", 39, ""),
             Triple("Appearance", 4, ""),
             Triple("Controls", 32, ""),
             Triple("Storage", 12, ""),
@@ -249,7 +258,7 @@ internal object RustSettingsPacker {
         w.i32(cats.size)
         for ((id, ico, bdg) in cats) {
             w.str(id)
-            w.str(ui.t(id))
+            w.str(ui.settingsText(id))
             w.u8(ico)
             w.str(bdg)
             w.bool(query.isEmpty() && activeSection == id)
@@ -265,6 +274,7 @@ internal object RustSettingsPacker {
             when (activeSection) {
                 "Performance and runtime" -> buildPerformance(ui, cfg, panels)
                 "Game Rendering" -> buildRendering(context, ui, panels)
+                "Language" -> buildLanguage(ui, cfg, panels)
                 "Appearance" -> buildAppearance(context, ui, cfg, panels)
                 "Controls" -> buildControlsAndPatches(ui, cfg, panels)
                 "Storage" -> buildStorage(ui, cfg, panels)
@@ -280,7 +290,12 @@ internal object RustSettingsPacker {
         val matched = searchHits.filter { hit ->
             if (hit.title == "Load mods in the background" && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@filter false
             if (hit.title == "C# component runtime" && (ui.state.optJSONArray("dotnetRuntimes")?.length() ?: 0) <= 1) return@filter false
-            listOf(hit.title, hit.desc, ui.t(hit.title), ui.t(hit.desc), hit.keywords, ui.t(hit.keywords)).any { it.contains(keyword, true) }
+            // Keep the former localized row label searchable after moving it out of Appearance.
+            if (hit.title == "System language" && ui.t("Language").contains(keyword, true)) return@filter true
+            listOf(
+                hit.title, hit.desc, hit.keywords,
+                ui.settingsText(hit.title), ui.settingsText(hit.desc), ui.settingsText(hit.keywords),
+            ).any { it.contains(keyword, true) }
         }
         val p = PanelOut(title = ui.t("Search results"))
         if (matched.isEmpty()) {
@@ -290,9 +305,9 @@ internal object RustSettingsPacker {
                 val target = if (hit.flag.isEmpty()) "settings.cat:${hit.section}" else "settings.cat:${hit.section}|${hit.flag}"
                 p.blocks.add(
                     BlockOut.ActionRow(
-                        title = ui.t(hit.title),
-                        detail = ui.t(hit.desc),
-                        buttons = listOf(BtnOut(ui.t(hit.section), target, style = 2)),
+                        title = ui.settingsText(hit.title),
+                        detail = ui.settingsText(hit.desc),
+                        buttons = listOf(BtnOut(ui.settingsText(hit.section), target, style = 2)),
                     ),
                 )
             }
@@ -1118,34 +1133,88 @@ internal object RustSettingsPacker {
         out.add(panel)
     }
 
-    private fun buildControlsAndPatches(ui: LauncherUi, cfg: RustSettingsState, out: MutableList<PanelOut>) {
-        val pack = cfg.translationPackage
-        val available = pack.installed && !cfg.translationBusy
-        val offline = PanelOut(title = ui.t("Offline translation"))
-        val status = when {
-            cfg.translationBusy -> "Processing…"
-            pack.installed -> "Imported"
-            else -> "Not imported"
-        }
-        offline.blocks.add(BlockOut.ActionRow(
-            ui.t("Translation package"), ui.t(status), buttons = listOf(
-                BtnOut(ui.t("Delete translation package"), "translation.delete", style = 3, enabled = available),
-                BtnOut(ui.t("Import translation package"), "translation.import", enabled = !cfg.translationBusy),
+    private fun buildLanguage(ui: LauncherUi, cfg: RustSettingsState, out: MutableList<PanelOut>) {
+        val current = ui.preferences.launcherLanguage
+        val languages = listOf(
+            "system" to ui.t("Follow system"),
+            "zh-CN" to LocalizedInputs.chineseName,
+            "en" to "English",
+            "ru" to "Русский",
+            "es" to "Español",
+            "pt" to "Português",
+        )
+        val panel = PanelOut(title = "")
+        panel.blocks.add(
+            BlockOut.ChipsRow(
+                title = ui.localizedString(R.string.settings_system_language),
+                chips = languages.map { (code, name) -> ChipOut(name, "pref.set:language=$code", current == code) },
             ),
-        ))
+        )
+        out.add(panel)
+        out.add(offlineTranslationPanel(ui, cfg))
+    }
+
+    private fun offlineTranslationPanel(ui: LauncherUi, cfg: RustSettingsState): PanelOut {
+        val pack = cfg.translationPackage
+        val translationReady = !cfg.translationBusy
+        val languageName: (String) -> String = { code ->
+            ui.t(when (code) {
+                "zh-Hans" -> "Simplified Chinese"
+                "ru" -> "Russian"
+                "es" -> "Spanish"
+                "pt" -> "Portuguese"
+                "en" -> "English"
+                else -> code
+            })
+        }
+        val managed = pack.managedLanguage.ifBlank { "zh-Hans" }
+        val installed = pack.installedLanguages.sorted().joinToString("  /  ", transform = languageName)
+            .ifBlank { ui.t("None") }
+        val count = pack.counts.values.sum()
+        val correctionStats = listOf(
+            "title" to "Names", "full" to "Full descriptions", "segment" to "Passages", "global" to "Global",
+        ).joinToString("  ·  ") { (key, label) -> "${ui.t(label)} ${pack.counts[key] ?: 0}" }
+        val target = when {
+            pack.targetChoice.isNotEmpty() -> languageName(pack.targetChoice)
+            ui.language == "zh" -> "${ui.t("Follow launcher")}  ·  ${languageName("zh-Hans")}"
+            else -> "${ui.t("Follow launcher")}  ·  ${languageName(ui.language)}"
+        }
+        val offline = PanelOut(title = ui.t("Offline translation"))
         offline.blocks.add(BlockOut.ToggleRow(
-            ui.t("Automatic translation"), ui.t("Automatically translate into the current launcher language"),
-            pack.installed && pack.enabled, enabled = available,
+            ui.t("Automatic translation"), "",
+            pack.enabled, enabled = translationReady,
             action = if (pack.enabled) "translation.off" else "translation.on",
         ))
-        if (pack.installed) {
-            offline.blocks.add(BlockOut.ActionRow(ui.t("Translation memory"), buttons = listOf(
-                BtnOut(ui.t("Correct a translation"), "translation.edit", enabled = available),
-                BtnOut(ui.t("Export corrections"), "translation.export", enabled = available),
-                BtnOut(ui.t("Clear translations"), "translation.clear", style = 3, enabled = available),
+        offline.blocks.add(BlockOut.ActionRow(ui.t("Target language"), buttons = listOf(
+            BtnOut(target, "translation.target", enabled = translationReady),
+        )))
+        offline.blocks.add(BlockOut.ActionRow(ui.t("Currently managing"), icon = if (pack.installed) 1 else 255,
+            badge = ui.t(if (pack.installed) "Imported" else "Not imported"), buttons = listOf(
+                BtnOut(languageName(managed), "translation.manage", enabled = translationReady),
             )))
+        offline.blocks.add(BlockOut.ActionRow(ui.t("Installed languages"), installed))
+        offline.blocks.add(BlockOut.ActionRow(ui.t("Translation package"), ui.t("Models, dictionaries, rules, and corrections"), buttons = listOf(
+            BtnOut(ui.t("Import translation package"), "translation.import", enabled = translationReady),
+            BtnOut(ui.t("Export translation package"), "translation.exportPack", enabled = translationReady && pack.installed),
+        )))
+        offline.blocks.add(BlockOut.ActionRow(ui.t("Corrections"),
+            if (count == 0) ui.t("No saved corrections") else correctionStats,
+            badge = ui.t("{count} entries").replace("{count}", count.toString()), buttons = listOf(
+                BtnOut(ui.t("Import corrections"), "translation.importCorrections", enabled = translationReady && pack.installed),
+                BtnOut(ui.t("Export corrections"), "translation.export", enabled = translationReady && count > 0),
+            )))
+        offline.blocks.add(BlockOut.ActionRow("", buttons = listOf(
+            BtnOut(ui.t("Clear translation cache"), "translation.clear", enabled = translationReady),
+            BtnOut(ui.t("Delete current language package…"), "translation.delete", style = 3, enabled = translationReady && pack.installed),
+        )))
+        if (pack.enabled && pack.effectiveTargetLanguage != "en" && !pack.activeFor(ui.language)) {
+            offline.blocks.add(BlockOut.Banner(ui.t("No translation package is installed for this language. Showing original text."), tone = 1))
         }
-        out.add(offline)
+        if (pack.error.isNotBlank()) offline.blocks.add(BlockOut.Banner(ui.t(pack.error), tone = 2))
+        return offline
+    }
+
+    private fun buildControlsAndPatches(ui: LauncherUi, cfg: RustSettingsState, out: MutableList<PanelOut>) {
         val prof = cfg.controlsProfile
         val ready = prof != null && !cfg.controlsSaving
         val panel = PanelOut(title = ui.t("Touch & Input"))
@@ -1221,10 +1290,6 @@ internal object RustSettingsPacker {
         val skin = p.launcherThemeStyle
         val liquid = skin == "liquid"
         val panel = PanelOut(title = ui.t("Interface Appearance"))
-
-        val langs = linkedMapOf("system" to ui.t("Follow system"), "zh-CN" to LocalizedInputs.chineseName, "en" to "English", "ru" to "Русский", "es" to "Español", "pt" to "Português")
-        val curLang = p.launcherLanguage
-        panel.blocks.add(BlockOut.ChipsRow(ui.t("Language"), chips = langs.map { (k, v) -> ChipOut(v, "pref.set:language=$k", curLang == k) }))
 
         val curTheme = p.launcherThemeMode
         panel.blocks.add(

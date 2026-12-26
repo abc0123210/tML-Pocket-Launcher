@@ -1,6 +1,9 @@
 package app.com.tmlpocket.feature.launcher.ui
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import app.com.tmlpocket.core.localization.LauncherStrings
+import app.com.tmlpocket.feature.settings.LauncherSettings
 import app.com.tmlpocket.feature.settings.resolvedLanguage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -278,6 +281,13 @@ internal class LauncherUi(
     val language get() = preferences.resolvedLanguage(activity.resources.configuration.locales[0].toLanguageTag())
     private val strings = LauncherStrings(activity.resources)
     override fun t(source: String): String = strings.translate(language, source)
+
+    // Resolve XML strings against the launcher selection, not the device's default locale.
+    private val resourcesByLanguage = mutableMapOf<String, Resources>()
+    fun localizedString(@StringRes id: Int): String = resourcesByLanguage.getOrPut(language) {
+        LauncherSettings(activity).localizedContext(preferences).resources
+    }.getString(id)
+
     var toast by mutableStateOf("")
         private set
     private var toastTimer: Job? = null

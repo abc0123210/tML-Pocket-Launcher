@@ -34,7 +34,10 @@ fn decompress<'a>(
 ) -> ConvResult<&'a [u8]> {
     let compression = flags & 63;
     if compression == 0 {
-        require(packed.len() == size as usize, "Invalid uncompressed Unity block")?;
+        require(
+            packed.len() == size as usize,
+            "Invalid uncompressed Unity block",
+        )?;
         return Ok(packed);
     }
     require(
@@ -52,7 +55,10 @@ fn decompress<'a>(
             size as c_int,
         )
     };
-    require(decoded >= 0 && (decoded as u32) == size, "Invalid LZ4 Unity block")?;
+    require(
+        decoded >= 0 && (decoded as u32) == size,
+        "Invalid LZ4 Unity block",
+    )?;
     Ok(buffer.as_slice())
 }
 
@@ -66,16 +72,26 @@ fn unpack(workspace: &Path, progress: &mut ProgressReporter<'_>) -> ConvResult<P
     require(version == 7 || version == 8, "Unsupported UnityFS version")?;
     let _ = header.c_string()?;
     let _ = header.c_string()?;
-    require(header.read_u64()? == all.len() as u64, "Invalid UnityFS archive size")?;
+    require(
+        header.read_u64()? == all.len() as u64,
+        "Invalid UnityFS archive size",
+    )?;
     let packed_size = header.read_u32()?;
     let size = header.read_u32()?;
     let flags = header.read_u32()?;
-    require((flags & !0x2ff) == 0 && (flags & 0x40) != 0, "Unsupported UnityFS flags")?;
+    require(
+        (flags & !0x2ff) == 0 && (flags & 0x40) != 0,
+        "Unsupported UnityFS flags",
+    )?;
     header.align(16)?;
 
     let info = if (flags & 0x80) != 0 {
         require(all.len() >= packed_size as usize, "Truncated resource data")?;
-        slice_bytes(all, (all.len() - packed_size as usize) as u64, packed_size as u64)?
+        slice_bytes(
+            all,
+            (all.len() - packed_size as usize) as u64,
+            packed_size as u64,
+        )?
     } else {
         header.take(packed_size as usize)?
     };
@@ -97,7 +113,10 @@ fn unpack(workspace: &Path, progress: &mut ProgressReporter<'_>) -> ConvResult<P
         total += b.size as u64;
         blocks.push(b);
     }
-    require(total > 0 && total <= (1u64 << 30), "Unsupported expanded UnityFS size")?;
+    require(
+        total > 0 && total <= (1u64 << 30),
+        "Unsupported expanded UnityFS size",
+    )?;
 
     let path = workspace.join("unity-unpacked");
     let mut output = output_file(&path)?;
@@ -146,21 +165,39 @@ impl SerializedFile {
         let data = slice_bytes(all, file_offset as u64, file_len as u64)?;
         let mut header = Reader::big_endian(data, 0);
         header.take(8)?;
-        require(header.read_u32()? == 22, "Unsupported Unity serialized file version")?;
+        require(
+            header.read_u32()? == 22,
+            "Unsupported Unity serialized file version",
+        )?;
         header.take(4)?;
-        require(header.read_u8()? == 0, "Unsupported big-endian Unity assets")?;
+        require(
+            header.read_u8()? == 0,
+            "Unsupported big-endian Unity assets",
+        )?;
         header.take(3)?;
         let metadata_length = header.read_u32()? as usize;
-        require(header.read_u64()? == data.len() as u64, "Invalid serialized Unity file size")?;
+        require(
+            header.read_u64()? == data.len() as u64,
+            "Invalid serialized Unity file size",
+        )?;
         let data_offset = header.read_u64()?;
         header.take(8)?;
 
-        let meta_end = header.pos.checked_add(metadata_length).ok_or_else(|| "Truncated resource data".to_string())?;
+        let meta_end = header
+            .pos
+            .checked_add(metadata_length)
+            .ok_or_else(|| "Truncated resource data".to_string())?;
         let meta_slice = slice_bytes(data, 0, meta_end as u64)?;
         let mut reader = Reader::with_pos(meta_slice, header.pos);
-        require(reader.c_string()?.starts_with("2021.3."), "Unsupported Unity object layout")?;
+        require(
+            reader.c_string()?.starts_with("2021.3."),
+            "Unsupported Unity object layout",
+        )?;
         reader.take(4)?;
-        require(reader.read_u8()? == 0, "Unsupported serialized Unity type tree")?;
+        require(
+            reader.read_u8()? == 0,
+            "Unsupported serialized Unity type tree",
+        )?;
 
         let type_count = reader.read_u32()?;
         require(type_count <= 20_000, "Too many serialized Unity types")?;
@@ -172,7 +209,10 @@ impl SerializedFile {
         }
 
         let objects_count = reader.read_u32()?;
-        require(objects_count <= 100_000, "Too many serialized Unity objects")?;
+        require(
+            objects_count <= 100_000,
+            "Too many serialized Unity objects",
+        )?;
         let mut objects = HashMap::with_capacity(objects_count as usize);
         for _ in 0..objects_count {
             reader.align(4)?;
@@ -200,7 +240,10 @@ impl SerializedFile {
         }
 
         let scripts = reader.read_u32()?;
-        require(scripts <= 100_000, "Too many serialized Unity script references")?;
+        require(
+            scripts <= 100_000,
+            "Too many serialized Unity script references",
+        )?;
         for _ in 0..scripts {
             reader.take(4)?;
             reader.align(4)?;
@@ -208,7 +251,10 @@ impl SerializedFile {
         }
 
         let references = reader.read_u32()?;
-        require(references <= 10_000, "Too many serialized Unity external references")?;
+        require(
+            references <= 10_000,
+            "Too many serialized Unity external references",
+        )?;
         let mut externals = Vec::with_capacity(references as usize);
         for _ in 0..references {
             let _ = reader.c_string()?;
@@ -267,7 +313,10 @@ impl UnityResources {
             let size = entries.read_u64()?;
             let name = entries.c_string()?;
             let _ = slice_bytes(all, offset, size)?;
-            files.insert(basename(&name).to_string(), (offset as usize, size as usize));
+            files.insert(
+                basename(&name).to_string(),
+                (offset as usize, size as usize),
+            );
         }
 
         let &(gm_off, gm_len) = files
@@ -340,7 +389,10 @@ impl UnityResources {
     }
 
     fn parse_texture(&self, asset: &UnityAsset) -> ConvResult<TextureHeader<'_>> {
-        require(asset.asset_type == ASSET_TEXTURE, "Expected a Unity Texture2D")?;
+        require(
+            asset.asset_type == ASSET_TEXTURE,
+            "Expected a Unity Texture2D",
+        )?;
         let mut reader = Reader::new(self.asset_data(asset)?);
         let _ = reader.aligned_string()?;
         // Forced fallback format and fallback flags precede the texture dimensions.
@@ -469,7 +521,10 @@ impl UnityResources {
     }
 
     pub fn audio(&self, asset: &UnityAsset) -> ConvResult<&[u8]> {
-        require(asset.asset_type == ASSET_AUDIO, "Expected a Unity AudioClip")?;
+        require(
+            asset.asset_type == ASSET_AUDIO,
+            "Expected a Unity AudioClip",
+        )?;
         let mut reader = Reader::new(self.asset_data(asset)?);
         let _ = reader.aligned_string()?;
         // Fixed AudioClip settings precede the external stream reference.
@@ -485,7 +540,10 @@ impl UnityResources {
             .as_ref()
             .ok_or_else(|| "Unity audio stream is unavailable".to_string())?;
         let bytes = slice_bytes(stream.bytes(), offset, size)?;
-        require(bytes.len() >= 4 && &bytes[..4] == b"FSB5", "Unsupported Unity audio format")?;
+        require(
+            bytes.len() >= 4 && &bytes[..4] == b"FSB5",
+            "Unsupported Unity audio format",
+        )?;
         Ok(bytes)
     }
 
@@ -500,7 +558,10 @@ impl UnityResources {
                 .as_ref()
                 .ok_or_else(|| "Unity audio stream is unavailable".to_string())?;
             let bytes = slice_bytes(stream.bytes(), offset, size)?;
-            require(bytes.len() >= 4 && &bytes[..4] == b"FSB5", "Unsupported Unity audio format")?;
+            require(
+                bytes.len() >= 4 && &bytes[..4] == b"FSB5",
+                "Unsupported Unity audio format",
+            )?;
             return Ok(bytes);
         }
         self.audio(self.get(name)?)

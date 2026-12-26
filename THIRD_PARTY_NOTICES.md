@@ -15,6 +15,8 @@ Preserve upstream copyright, license and notice files when distributing this pro
 | .NET 10 runtime | Microsoft.NETCore.App.Runtime.android-arm64 10.0.16 (NuGet) | Android CoreCLR with package license and notices, patched Android crypto library rebuilt from dotnet/runtime v10.0.16 |
 | .NET 11 runtime | Microsoft.NETCore.App.Runtime.android-arm64 and android-arm 11.0.0 (NuGet) | Android CoreCLR, includes package license and notices |
 | MonoMod and Mono.Cecil | `external/monomod` | Prebuilt Android runtime patch dependencies |
+| Bergamot Translator | [Mozilla, revision 4917c11](https://github.com/mozilla/bergamot-translator/tree/4917c11), `@browsermt/bergamot-translator` 0.4.5 | Offline translation workers and WASM. MPL-2.0 and source information are packaged in `assets/translation/`. Language models, dictionaries and the Chinese policy are separate downloads, not part of the APK. |
+| Gson | [Google Gson 2.11.0](https://github.com/google/gson/tree/gson-parent-2.11.0) | Strict correction snapshot parsing; Apache-2.0. |
 | Apache Commons Compress | Gradle version catalog | Archive reading and validation; Apache-2.0 |
 | XZ for Java | Gradle version catalog | Runtime archive extraction; Public Domain / 0BSD |
 | AndroidX & Jetpack Compose (Material 3, Activity Compose, Fragment, DocumentFile) | Gradle version catalog | Native Android launcher UI and storage access; Apache-2.0 |

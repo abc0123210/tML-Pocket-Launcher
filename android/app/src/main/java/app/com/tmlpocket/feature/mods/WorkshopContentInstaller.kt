@@ -244,7 +244,12 @@ internal class WorkshopContentInstaller(
     companion object {
         const val TERRARIA_APP_ID = 105600
         const val TML_APP_ID = 1281930
-        private val installedIdSuffix = Regex(""" \[([0-9]{1,20})]$""")
+        private val installedIdSuffix = Regex(""" \[([1-9][0-9]{0,19})]$""")
+
+        internal fun installedResourceId(entry: File, worlds: Boolean = false): String? {
+            val name = if (worlds || entry.extension.equals("zip", true)) entry.nameWithoutExtension else entry.name
+            return installedIdSuffix.find(name)?.groupValues?.get(1)
+        }
 
         internal fun installedResourceIds(userData: File, worlds: Boolean): Set<String> = buildSet {
             val folders = if (worlds) listOf("Worlds") else listOf("ResourcePacks", "ResourcePacks.inactive")
@@ -253,8 +258,7 @@ internal class WorkshopContentInstaller(
                 if (Files.isSymbolicLink(root.toPath())) continue
                 for (entry in root.listFiles().orEmpty()) {
                     if (entry.name.startsWith('.')) continue
-                    val name = if (worlds || entry.extension.equals("zip", true)) entry.nameWithoutExtension else entry.name
-                    val id = installedIdSuffix.find(name)?.groupValues?.get(1) ?: continue
+                    val id = installedResourceId(entry, worlds) ?: continue
                     if (Files.isSymbolicLink(entry.toPath())) continue
                     val installed = when {
                         worlds -> entry.isFile && entry.extension.equals("wld", true)

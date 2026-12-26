@@ -764,8 +764,11 @@ unsafe fn compute_tile_mask_and_classify(
     let mut light_blocked = false;
     if active {
         tile_type = *p.tile_types.add(tile_idx) as usize;
-        if table_flag(p.tile_block_light, p.tile_block_light_len as usize, tile_type)
-            && (!invis_tile || draw_invis_walls)
+        if table_flag(
+            p.tile_block_light,
+            p.tile_block_light_len as usize,
+            tile_type,
+        ) && (!invis_tile || draw_invis_walls)
         {
             light_blocked = true;
         }
@@ -808,7 +811,11 @@ unsafe fn compute_tile_mask_and_classify(
             && (!invis_tile || draw_invis_walls)
             && !has_global_wall_light
             && !table_flag(p.wall_emissive, p.wall_emissive_len as usize, wall)
-            && table_flag(p.tile_no_sunlight, p.tile_no_sunlight_len as usize, tile_type)
+            && table_flag(
+                p.tile_no_sunlight,
+                p.tile_no_sunlight_len as usize,
+                tile_type,
+            )
             && !table_flag(p.tile_lighted, p.tile_lighted_len as usize, tile_type)
             && !table_flag(
                 p.allow_light_in_water,
@@ -922,7 +929,9 @@ mod scalar {
         let steps = h - pad;
         for x in sx..ex {
             let col_base = x * h;
-            blur_line_scalar(colors, mask, col_base, 1, steps, air, solid, water, honey, seed);
+            blur_line_scalar(
+                colors, mask, col_base, 1, steps, air, solid, water, honey, seed,
+            );
             blur_line_scalar(
                 colors,
                 mask,
@@ -956,7 +965,9 @@ mod scalar {
         let rev_start_col = (w - 1) * h;
         let stride = h as isize;
         for y in sy..ey {
-            blur_line_scalar(colors, mask, y, stride, steps, air, solid, water, honey, seed);
+            blur_line_scalar(
+                colors, mask, y, stride, steps, air, solid, water, honey, seed,
+            );
             blur_line_scalar(
                 colors,
                 mask,
@@ -1116,7 +1127,8 @@ mod scalar {
                     flags |= VIEWPORT_FLAG_HAS_WALLS;
                 }
                 let need_liq = if stop_when_any_liquid {
-                    (flags & (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID)) == 0
+                    (flags & (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID))
+                        == 0
                 } else {
                     (flags & (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID))
                         != (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID)
@@ -1135,7 +1147,9 @@ mod scalar {
                 let done = if stop_when_any_liquid {
                     (flags & VIEWPORT_FLAG_HAS_TILES) != 0
                         && (flags & VIEWPORT_FLAG_HAS_WALLS) != 0
-                        && (flags & (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID)) != 0
+                        && (flags
+                            & (VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID))
+                            != 0
                 } else {
                     flags
                         == (VIEWPORT_FLAG_HAS_TILES
@@ -1566,7 +1580,9 @@ mod neon {
         }
         while x < ex {
             let col_base = x * h;
-            blur_line_neon(colors, mask, col_base, 1, steps, air, solid, water, honey, seed);
+            blur_line_neon(
+                colors, mask, col_base, 1, steps, air, solid, water, honey, seed,
+            );
             blur_line_neon(
                 colors,
                 mask,
@@ -1640,8 +1656,7 @@ mod neon {
                 light_g = vmulq_f32(light_g, solid_vec);
                 light_b = vmulq_f32(light_b, solid_vec);
             } else {
-                let (dr0, dg0, db0) =
-                    resolve_mask_decay(*mp, u, air, solid, water, honey, seed);
+                let (dr0, dg0, db0) = resolve_mask_decay(*mp, u, air, solid, water, honey, seed);
                 let (dr1, dg1, db1) =
                     resolve_mask_decay(*mp.add(1), u + 1, air, solid, water, honey, seed);
                 let (dr2, dg2, db2) =
@@ -1680,7 +1695,9 @@ mod neon {
         let stride = h as isize;
         let mut y = sy;
         while y + 4 <= ey {
-            blur_four_rows_neon(colors, mask, y, stride, steps, air, solid, water, honey, seed);
+            blur_four_rows_neon(
+                colors, mask, y, stride, steps, air, solid, water, honey, seed,
+            );
             blur_four_rows_neon(
                 colors,
                 mask,
@@ -1696,7 +1713,9 @@ mod neon {
             y += 4;
         }
         while y < ey {
-            blur_line_neon(colors, mask, y, stride, steps, air, solid, water, honey, seed);
+            blur_line_neon(
+                colors, mask, y, stride, steps, air, solid, water, honey, seed,
+            );
             blur_line_neon(
                 colors,
                 mask,
@@ -2209,7 +2228,9 @@ mod neon {
         );
         let zero_vec = float32x4x3_t(vdupq_n_f32(0.0), vdupq_n_f32(0.0), vdupq_n_f32(0.0));
         let sky_end = (p.world_surface + 1).min(p.area_bottom).min(max_y_in_world);
-        let ug_end = (p.underworld_layer + 1).min(p.area_bottom).min(max_y_in_world);
+        let ug_end = (p.underworld_layer + 1)
+            .min(p.area_bottom)
+            .min(max_y_in_world);
 
         for x in p.start_x..p.end_x {
             let dst_col = (x - p.area_x) as usize * map_h;
@@ -2472,8 +2493,7 @@ pub unsafe extern "C" fn tml_perf_trail_sample_catmull(
         let diff_term = ((v2 - v0) * amount) as f64;
         let total = 2.0 * (v1 as f64)
             + diff_term
-            + (2.0 * (v0 as f64) - 5.0 * (v1 as f64) + 4.0 * (v2 as f64) - (v3 as f64))
-                * amount_sq
+            + (2.0 * (v0 as f64) - 5.0 * (v1 as f64) + 4.0 * (v2 as f64) - (v3 as f64)) * amount_sq
             + (3.0 * (v1 as f64) - (v0 as f64) - 3.0 * (v2 as f64) + (v3 as f64)) * amount_cube;
         (0.5 * total) as f32
     }
@@ -2489,8 +2509,16 @@ pub unsafe extern "C" fn tml_perf_trail_sample_catmull(
         }
         let v1p = src.add(idx * 2);
         let v2p = src.add((idx + 1) * 2);
-        let v0p = if idx > 0 { src.add((idx - 1) * 2) } else { core::ptr::null() };
-        let v3p = if idx < count - 2 { src.add((idx + 2) * 2) } else { core::ptr::null() };
+        let v0p = if idx > 0 {
+            src.add((idx - 1) * 2)
+        } else {
+            core::ptr::null()
+        };
+        let v3p = if idx < count - 2 {
+            src.add((idx + 2) * 2)
+        } else {
+            core::ptr::null()
+        };
 
         let (x1, y1) = (*v1p, *v1p.add(1));
         let (x2, y2) = (*v2p, *v2p.add(1));
@@ -2542,16 +2570,17 @@ mod tests {
         assert!((linear[1] - -2.0).abs() < 1e-5);
         assert!((linear[8] - 38.9984).abs() < 0.01);
 
-        let mut smooth = vec![0.0f32; 7];
+        let points_to_create = 5;
+        let mut smooth = vec![0.0f32; ((points_to_create + 2) * 2) as usize];
         let m = unsafe {
             tml_perf_trail_sample_catmull(
                 src.as_ptr(),
                 (src.len() / 2) as i32,
                 smooth.as_mut_ptr(),
-                5,
+                points_to_create,
             )
         };
-        assert_eq!(m, 7);
+        assert_eq!(m, points_to_create + 2);
         assert_eq!(&smooth[0..2], &src[0..2]);
         assert_eq!(&smooth[12..14], &src[8..10]);
     }
@@ -2561,7 +2590,7 @@ mod tests {
         // Verified directly against Terraria.Utilities.FastRandom in tModLoader.dll.
         let seed: u64 = 0x1234_5678_9ABC;
         let expected_percent: [u32; 16] = [
-            98, 98, 99, 98, 98, 98, 99, 98, 99, 98, 98, 99, 98, 99, 98, 99,
+            98, 98, 98, 98, 99, 98, 98, 99, 99, 98, 99, 98, 99, 99, 99, 98,
         ];
         for (idx, &pct) in expected_percent.iter().enumerate() {
             let expected = (pct as f32) / 100.0f32;
@@ -2779,9 +2808,8 @@ mod tests {
             )
         };
         assert_eq!(empty_t, 0);
-        let empty_l = unsafe {
-            tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 2, 21, 2, 22)
-        };
+        let empty_l =
+            unsafe { tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 2, 21, 2, 22) };
         assert_eq!(empty_l, 0);
 
         // Place a tile at (5, 19), wall at (10, 4), water at (14, 18), shimmer at (19, 3)
@@ -2813,14 +2841,12 @@ mod tests {
                 | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID
         );
 
-        let liq_only_shimmer = unsafe {
-            tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 16, 21, 2, 22)
-        };
+        let liq_only_shimmer =
+            unsafe { tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 16, 21, 2, 22) };
         assert_eq!(liq_only_shimmer, VIEWPORT_FLAG_HAS_SHIMMER_LIQUID);
 
-        let liq_both = unsafe {
-            tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 14, 21, 2, 22)
-        };
+        let liq_both =
+            unsafe { tml_perf_scan_viewport_liquids(liquids.as_ptr(), h as i32, 14, 21, 2, 22) };
         assert_eq!(
             liq_both,
             VIEWPORT_FLAG_HAS_NORMAL_LIQUID | VIEWPORT_FLAG_HAS_SHIMMER_LIQUID
@@ -2836,10 +2862,34 @@ mod tests {
         let map_h = 10;
         let mut colors = vec![0.1f32; area_w * map_h * 3];
         let lights = [
-            PerFrameLight { x: 12, y: 23, r: 0.8, g: 0.05, b: 0.6 },
-            PerFrameLight { x: 12, y: 23, r: 0.4, g: 0.9, b: 0.2 },
-            PerFrameLight { x: 9, y: 23, r: 1.0, g: 1.0, b: 1.0 },  // out of bounds X
-            PerFrameLight { x: 12, y: 28, r: 1.0, g: 1.0, b: 1.0 }, // out of bounds Y
+            PerFrameLight {
+                x: 12,
+                y: 23,
+                r: 0.8,
+                g: 0.05,
+                b: 0.6,
+            },
+            PerFrameLight {
+                x: 12,
+                y: 23,
+                r: 0.4,
+                g: 0.9,
+                b: 0.2,
+            },
+            PerFrameLight {
+                x: 9,
+                y: 23,
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+            }, // out of bounds X
+            PerFrameLight {
+                x: 12,
+                y: 28,
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+            }, // out of bounds Y
         ];
 
         unsafe {
@@ -2990,8 +3040,18 @@ mod tests {
             p[20..24].copy_from_slice(&0.875f32.to_le_bytes());
         }
         let ranges = [
-            VertexTranslateRange { start: 2, end: 5, dx: 4.5, dy: -1.5 },
-            VertexTranslateRange { start: 7, end: 9, dx: -2.0, dy: 8.0 },
+            VertexTranslateRange {
+                start: 2,
+                end: 5,
+                dx: 4.5,
+                dy: -1.5,
+            },
+            VertexTranslateRange {
+                start: 7,
+                end: 9,
+                dx: -2.0,
+                dy: 8.0,
+            },
         ];
 
         let mut two_pass = src.clone();

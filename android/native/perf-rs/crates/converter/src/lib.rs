@@ -24,8 +24,13 @@ pub fn require(cond: bool, msg: &str) -> ConvResult<()> {
 
 pub const LZ4_MAX_INPUT_SIZE: usize = 0x7e00_0000;
 
-pub type TmlPcmSinkFn =
-    unsafe extern "C" fn(pcm: *const u8, size: usize, channels: c_int, rate: c_int, userdata: *mut c_void) -> c_int;
+pub type TmlPcmSinkFn = unsafe extern "C" fn(
+    pcm: *const u8,
+    size: usize,
+    channels: c_int,
+    rate: c_int,
+    userdata: *mut c_void,
+) -> c_int;
 
 #[cfg(target_os = "android")]
 extern "C" {
@@ -146,7 +151,10 @@ pub fn purge_native_heap() {
         const RTLD_NOW: c_int = 0;
         const RTLD_NOLOAD: c_int = 4;
 
-        let handle = dlopen(b"libc.so\0".as_ptr() as *const c_char, RTLD_NOW | RTLD_NOLOAD);
+        let handle = dlopen(
+            b"libc.so\0".as_ptr() as *const c_char,
+            RTLD_NOW | RTLD_NOLOAD,
+        );
         if !handle.is_null() {
             let sym = dlsym(handle, b"mallopt\0".as_ptr() as *const c_char);
             if !sym.is_null() {
@@ -177,8 +185,12 @@ impl ConversionMode {
 
 /// Progress callback invoked from Rust into JNI.
 /// Return: 1 = continue, 0 = cancelled, <0 = JNI exception already pending.
-pub type RsProgressFn =
-    unsafe extern "C" fn(stage: *const c_char, current: c_int, total: c_int, userdata: *mut c_void) -> c_int;
+pub type RsProgressFn = unsafe extern "C" fn(
+    stage: *const c_char,
+    current: c_int,
+    total: c_int,
+    userdata: *mut c_void,
+) -> c_int;
 
 pub struct ProgressReporter<'a> {
     cb: &'a mut dyn FnMut(&str, i32, i32) -> ConvResult<()>,
@@ -212,7 +224,10 @@ pub unsafe extern "C" fn rs_terraria_convert(
     }
 
     let result = (|| -> ConvResult<String> {
-        require(!workspace.is_null() && !output.is_null(), "Unable to read converter path")?;
+        require(
+            !workspace.is_null() && !output.is_null(),
+            "Unable to read converter path",
+        )?;
         let ws = CStr::from_ptr(workspace)
             .to_str()
             .map_err(|_| "Unable to read converter path".to_string())?;

@@ -65,6 +65,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -126,6 +127,31 @@ internal class LauncherController(private val context: Context) {
     @Volatile private var closed = false
     var observer: ((JSONObject) -> Unit)? = null
     private var operationBusy = false
+    private var translationTask: kotlinx.coroutines.Job? = null
+
+    /** Translation I/O uses the file worker without holding the game installation lock across a WebView probe. */
+    internal suspend fun <T> translationOperation(name: String, action: suspend () -> T): T =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            require(requestRoute(name) == RequestRoute.SERIALIZED && requiresStoppedGame(name))
+            check(!closed && !busy && !gameRunning()) { "Translation package unavailable" }
+            operationBusy = true
+            method = name
+            message = "Processing…"
+            error = null
+            retry = null
+            percent = -1
+            cancellation = AtomicBoolean(false)
+            translationTask = coroutineContext[kotlinx.coroutines.Job]
+            try {
+                emit()
+                kotlinx.coroutines.withContext(filesWorker.asCoroutineDispatcher()) { action() }
+            } finally {
+                operationBusy = false
+                translationTask = null
+                message = ""
+                if (!closed) emit()
+            }
+        }
     private val launchWorker = Executors.newSingleThreadExecutor()
     private val downloadGate = Any()
     private val downloadWorker = Executors.newFixedThreadPool(5)
@@ -634,6 +660,7 @@ internal class LauncherController(private val context: Context) {
                     return
                 }
                 cancellation.set(true)
+                translationTask?.cancel()
                 message = "Canceling…"
                 emit()
                 reply(Result.success(true))
@@ -1597,6 +1624,7 @@ internal class LauncherController(private val context: Context) {
     }
 
     fun close() {
+        translationTask?.cancel()
         observer = null
         closed = true
         cancellation.set(true)

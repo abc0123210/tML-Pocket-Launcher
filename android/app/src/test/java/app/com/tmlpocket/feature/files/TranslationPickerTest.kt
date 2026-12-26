@@ -32,4 +32,19 @@ class TranslationPickerTest {
         assertThrows(IllegalArgumentException::class.java) { select(folder.name) }
         assertThrows(IllegalArgumentException::class.java) { select("../package.zip") }
     }
+
+    @Test
+    fun correctionExchangePickerAcceptsJsonLinesOnly() {
+        val jsonl = temp.newFile("corrections.JSONL")
+        temp.newFile("corrections.csv")
+        val picker = FileBrowserRepository(listOf(BrowserRoot("storage", "Internal", temp.root, true)))
+        val request = JSONObject().put("root", "storage").put("path", "").put("kind", "translation-corrections")
+        val entries = picker.list(request).getJSONArray("entries")
+        assertEquals(listOf(jsonl.name), List(entries.length()) { entries.getJSONObject(it).getString("name") })
+        assertEquals(jsonl.canonicalFile, picker.selection("translation-corrections", JSONArray().put(
+            JSONObject().put("root", "storage").put("path", jsonl.name))).single())
+        assertThrows(IllegalArgumentException::class.java) {
+            picker.selection("translation-corrections", JSONArray().put(JSONObject().put("root", "storage").put("path", "corrections.csv")))
+        }
+    }
 }

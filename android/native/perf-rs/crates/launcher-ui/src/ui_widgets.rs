@@ -173,7 +173,13 @@ pub fn estimate_text_size(text: &str, font_px: f32, max_w: f32, max_lines: i32) 
     for seg in text.split('\n') {
         let seg_w: f32 = seg
             .chars()
-            .map(|c| if c.is_ascii() { font_px * 0.56 } else { font_px * 1.02 })
+            .map(|c| {
+                if c.is_ascii() {
+                    font_px * 0.56
+                } else {
+                    font_px * 1.02
+                }
+            })
             .sum();
         widest = widest.max(seg_w.min(mw));
         lines += (seg_w / mw).ceil().max(1.0);
@@ -194,7 +200,14 @@ pub fn measure_text_cached_or_est(
     if text.is_empty() {
         return (0.0, 0.0);
     }
-    if let Some(e) = atlas.lookup_cached(text, font_px, bold, max_w.ceil().max(1.0) as i32, max_lines, 0) {
+    if let Some(e) = atlas.lookup_cached(
+        text,
+        font_px,
+        bold,
+        max_w.ceil().max(1.0) as i32,
+        max_lines,
+        0,
+    ) {
         (e.width, e.height)
     } else {
         estimate_text_size(text, font_px, max_w, max_lines)
@@ -211,7 +224,9 @@ pub fn measure_text_w(
     if label.is_empty() {
         return (0.0, 0.0);
     }
-    if let Some(e) = atlas.lookup_or_request(label, font_px, bold, max_w.ceil().max(1.0) as i32, 1, 0) {
+    if let Some(e) =
+        atlas.lookup_or_request(label, font_px, bold, max_w.ceil().max(1.0) as i32, 1, 0)
+    {
         (e.width, e.height)
     } else {
         estimate_text_size(label, font_px, max_w, 1)
@@ -229,7 +244,14 @@ pub fn measure_text_multiline(
     if text.is_empty() {
         return (0.0, 0.0);
     }
-    if let Some(e) = atlas.lookup_or_request(text, font_px, bold, max_w.ceil().max(1.0) as i32, max_lines, 0) {
+    if let Some(e) = atlas.lookup_or_request(
+        text,
+        font_px,
+        bold,
+        max_w.ceil().max(1.0) as i32,
+        max_lines,
+        0,
+    ) {
         (e.width, e.height)
     } else {
         estimate_text_size(text, font_px, max_w, max_lines)
@@ -286,21 +308,31 @@ pub fn draw_pill_button(
             palette.on_primary.with_alpha(alpha),
         ),
         PillStyle::Selected => (
-            palette.primary.with_alpha((if state.dark { 0.24 } else { 0.14 }) * alpha),
+            palette
+                .primary
+                .with_alpha((if state.dark { 0.24 } else { 0.14 }) * alpha),
             if liquid {
-                palette.primary.with_alpha(if press > 0.01 { 0.72 * alpha } else { 0.36 * alpha })
+                palette.primary.with_alpha(if press > 0.01 {
+                    0.72 * alpha
+                } else {
+                    0.36 * alpha
+                })
             } else {
                 palette.primary.with_alpha(0.65 * alpha)
             },
             palette.primary.with_alpha(alpha),
         ),
         PillStyle::Destructive => (
-            palette.error.with_alpha((if state.dark { 0.18 } else { 0.12 }) * alpha),
+            palette
+                .error
+                .with_alpha((if state.dark { 0.18 } else { 0.12 }) * alpha),
             palette.error.with_alpha(0.42 * alpha),
             palette.error.with_alpha(alpha),
         ),
         PillStyle::Normal => (
-            palette.on_surface.with_alpha((if state.dark { 0.085 } else { 0.055 }) * alpha),
+            palette
+                .on_surface
+                .with_alpha((if state.dark { 0.085 } else { 0.055 }) * alpha),
             if liquid {
                 Rgba::WHITE.with_alpha((if state.dark { 0.12 } else { 0.45 }) * alpha)
             } else {
@@ -317,7 +349,9 @@ pub fn draw_pill_button(
             PillStyle::Selected => 0.68,
             _ => 0.65,
         };
-        list.glass(glass_spec(state, palette, rect, r, 2.0, blur_f, fill, press));
+        list.glass(glass_spec(
+            state, palette, rect, r, 2.0, blur_f, fill, press,
+        ));
         if border.3 > 0.01 {
             list.rect_bordered(rect, r, 2.0, Rgba::TRANSPARENT, border, 1.0 * dp);
         }
@@ -332,7 +366,11 @@ pub fn draw_pill_button(
     let mut cx = rect.x + ((rect.w - content_w) * 0.5).max(8.0 * dp);
     if let Some(ico) = icon {
         let isz = 14.0 * dp;
-        list.icon(Rect::new(cx, rect.y + (rect.h - isz) * 0.5, isz, isz), ico, text_col);
+        list.icon(
+            Rect::new(cx, rect.y + (rect.h - isz) * 0.5, isz, isz),
+            ico,
+            text_col,
+        );
         cx += 18.0 * dp;
     }
     list.text(
@@ -372,11 +410,17 @@ pub fn draw_search_bar(
 
     if liquid {
         let tint = if focused {
-            palette.primary.with_alpha(if state.dark { 0.18 } else { 0.11 })
+            palette
+                .primary
+                .with_alpha(if state.dark { 0.18 } else { 0.11 })
         } else if has_text {
-            palette.primary.with_alpha(if state.dark { 0.12 } else { 0.08 })
+            palette
+                .primary
+                .with_alpha(if state.dark { 0.12 } else { 0.08 })
         } else {
-            palette.on_surface.with_alpha(if state.dark { 0.07 } else { 0.045 })
+            palette
+                .on_surface
+                .with_alpha(if state.dark { 0.07 } else { 0.045 })
         };
         list.glass(glass_spec(
             state,
@@ -395,35 +439,90 @@ pub fn draw_search_bar(
         } else {
             Rgba::WHITE.with_alpha(if state.dark { 0.14 } else { 0.55 })
         };
-        list.rect_bordered(rect, r, 2.0, Rgba::TRANSPARENT, border_col, if focused { 1.5 * dp } else { 1.0 * dp });
+        list.rect_bordered(
+            rect,
+            r,
+            2.0,
+            Rgba::TRANSPARENT,
+            border_col,
+            if focused { 1.5 * dp } else { 1.0 * dp },
+        );
     } else {
         let fill = if focused {
             palette.selected
         } else {
-            palette.on_surface.with_alpha(if state.dark { 0.08 } else { 0.05 })
+            palette
+                .on_surface
+                .with_alpha(if state.dark { 0.08 } else { 0.05 })
         };
-        let border = if focused || has_text { palette.primary } else { palette.outline };
-        list.rect_bordered(rect, r, 2.0, fill, border, if focused { 1.6 * dp } else { 1.0 * dp });
+        let border = if focused || has_text {
+            palette.primary
+        } else {
+            palette.outline
+        };
+        list.rect_bordered(
+            rect,
+            r,
+            2.0,
+            fill,
+            border,
+            if focused { 1.6 * dp } else { 1.0 * dp },
+        );
     }
 
     let ico_sz = 14.0 * dp;
     let ico_x = rect.x + 12.0 * dp;
-    let ico_col = if focused || has_text { palette.primary } else { palette.on_surface_variant };
-    list.icon(Rect::new(ico_x, rect.y + (rect.h - ico_sz) * 0.5, ico_sz, ico_sz), icon_id::SEARCH, ico_col);
+    let ico_col = if focused || has_text {
+        palette.primary
+    } else {
+        palette.on_surface_variant
+    };
+    list.icon(
+        Rect::new(ico_x, rect.y + (rect.h - ico_sz) * 0.5, ico_sz, ico_sz),
+        icon_id::SEARCH,
+        ico_col,
+    );
 
     let clear_rect = if has_text {
         let csz = (rect.h - 10.0 * dp).clamp(20.0 * dp, 24.0 * dp);
-        let cr = Rect::new(rect.right() - 7.0 * dp - csz, rect.y + (rect.h - csz) * 0.5, csz, csz);
-        list.rect_rounded(cr, csz * 0.5, 2.0, palette.on_surface.with_alpha(if state.dark { 0.16 } else { 0.10 }));
+        let cr = Rect::new(
+            rect.right() - 7.0 * dp - csz,
+            rect.y + (rect.h - csz) * 0.5,
+            csz,
+            csz,
+        );
+        list.rect_rounded(
+            cr,
+            csz * 0.5,
+            2.0,
+            palette
+                .on_surface
+                .with_alpha(if state.dark { 0.16 } else { 0.10 }),
+        );
         let (_, xh) = measure_text_w(atlas, "×", 12.5 * dp, true, csz);
-        list.text(atlas, "×", cr.x, cr.y + (cr.h - xh) * 0.5 - 0.5 * dp, 12.5 * dp, true, csz, 1, 1, palette.on_surface);
+        list.text(
+            atlas,
+            "×",
+            cr.x,
+            cr.y + (cr.h - xh) * 0.5 - 0.5 * dp,
+            12.5 * dp,
+            true,
+            csz,
+            1,
+            1,
+            palette.on_surface,
+        );
         Some(cr.inset(-4.0 * dp, -4.0 * dp))
     } else {
         None
     };
 
     let tx = ico_x + ico_sz + 8.0 * dp;
-    let right_limit = if let Some(cr) = clear_rect { cr.x - 4.0 * dp } else { rect.right() - 12.0 * dp };
+    let right_limit = if let Some(cr) = clear_rect {
+        cr.x - 4.0 * dp
+    } else {
+        rect.right() - 12.0 * dp
+    };
     let max_tw = (right_limit - tx).max(20.0 * dp);
     let font_px = 12.0 * dp;
 
@@ -434,13 +533,35 @@ pub fn draw_search_bar(
         } else {
             query.to_owned()
         };
-        let (tw, th) = measure_text_w(atlas, &display, font_px, false, max_tw - if focused { 4.0 * dp } else { 0.0 });
+        let (tw, th) = measure_text_w(
+            atlas,
+            &display,
+            font_px,
+            false,
+            max_tw - if focused { 4.0 * dp } else { 0.0 },
+        );
         let ty = rect.y + (rect.h - th) * 0.5;
-        list.text(atlas, &display, tx, ty, font_px, false, max_tw - if focused { 4.0 * dp } else { 0.0 }, 1, 0, palette.on_surface);
+        list.text(
+            atlas,
+            &display,
+            tx,
+            ty,
+            font_px,
+            false,
+            max_tw - if focused { 4.0 * dp } else { 0.0 },
+            1,
+            0,
+            palette.on_surface,
+        );
         if caret_on {
             let cx = (tx + tw + 1.5 * dp).min(right_limit - 2.0 * dp);
             let ch = (font_px * 1.25).min(rect.h - 10.0 * dp);
-            list.rect_rounded(Rect::new(cx, rect.y + (rect.h - ch) * 0.5, 1.8 * dp, ch), 0.9 * dp, 2.0, palette.primary);
+            list.rect_rounded(
+                Rect::new(cx, rect.y + (rect.h - ch) * 0.5, 1.8 * dp, ch),
+                0.9 * dp,
+                2.0,
+                palette.primary,
+            );
         }
     } else {
         let ph = if !suffix.is_empty() {
@@ -450,10 +571,21 @@ pub fn draw_search_bar(
         };
         if caret_on {
             let ch = (font_px * 1.25).min(rect.h - 10.0 * dp);
-            list.rect_rounded(Rect::new(tx, rect.y + (rect.h - ch) * 0.5, 1.8 * dp, ch), 0.9 * dp, 2.0, palette.primary);
+            list.rect_rounded(
+                Rect::new(tx, rect.y + (rect.h - ch) * 0.5, 1.8 * dp, ch),
+                0.9 * dp,
+                2.0,
+                palette.primary,
+            );
         }
         let ph_x = if focused { tx + 5.0 * dp } else { tx };
-        let (_, th) = measure_text_w(atlas, &ph, font_px, false, (right_limit - ph_x).max(16.0 * dp));
+        let (_, th) = measure_text_w(
+            atlas,
+            &ph,
+            font_px,
+            false,
+            (right_limit - ph_x).max(16.0 * dp),
+        );
         list.text(
             atlas,
             &ph,
@@ -464,7 +596,9 @@ pub fn draw_search_bar(
             (right_limit - ph_x).max(16.0 * dp),
             1,
             0,
-            palette.on_surface_variant.with_alpha(if focused { 0.65 } else { 0.88 }),
+            palette
+                .on_surface_variant
+                .with_alpha(if focused { 0.65 } else { 0.88 }),
         );
     }
 
@@ -493,7 +627,9 @@ pub fn draw_toggle_switch(
             palette.primary.with_alpha(alpha)
         }
     } else if liquid {
-        palette.on_surface.with_alpha((if state.dark { 0.20 } else { 0.16 }) * alpha)
+        palette
+            .on_surface
+            .with_alpha((if state.dark { 0.20 } else { 0.16 }) * alpha)
     } else {
         Rgba::from_argb_hex(0xb30f172a).with_alpha(0.70 * alpha)
     };
@@ -517,7 +653,11 @@ pub fn draw_toggle_switch(
     } else {
         knob_h
     };
-    let kx = if checked { rect.right() - pad - knob_w } else { rect.x + pad };
+    let kx = if checked {
+        rect.right() - pad - knob_w
+    } else {
+        rect.x + pad
+    };
     let base_knob = Rect::new(kx, rect.y + pad, knob_w, knob_h);
 
     if liquid && press > 0.01 && enabled {
@@ -540,8 +680,18 @@ pub fn draw_toggle_switch(
             Rgba::from_rgb_hex(0x94a3b8, alpha)
         };
         if liquid {
-            let shadow = Rect::new(base_knob.x, base_knob.y + 1.0 * dp, base_knob.w, base_knob.h);
-            list.rect_rounded(shadow, shadow.h * 0.5, 2.0, Rgba(0.0, 0.0, 0.0, 0.18 * alpha));
+            let shadow = Rect::new(
+                base_knob.x,
+                base_knob.y + 1.0 * dp,
+                base_knob.w,
+                base_knob.h,
+            );
+            list.rect_rounded(
+                shadow,
+                shadow.h * 0.5,
+                2.0,
+                Rgba(0.0, 0.0, 0.0, 0.18 * alpha),
+            );
         }
         list.rect_rounded(base_knob, base_knob.h * 0.5, 2.0, knob_col);
     }
@@ -588,20 +738,56 @@ pub fn draw_empty_state(
 ) {
     let liquid = state.skin == Skin::Liquid;
     let r = if liquid { 24.0 * dp } else { 14.0 * dp };
-    list.glass(glass_spec(state, palette, rect, r, if liquid { 4.0 } else { 2.0 }, 1.0, Rgba::TRANSPARENT, 0.0));
+    list.glass(glass_spec(
+        state,
+        palette,
+        rect,
+        r,
+        if liquid { 4.0 } else { 2.0 },
+        1.0,
+        Rgba::TRANSPARENT,
+        0.0,
+    ));
 
     let ico_box_sz = 52.0 * dp;
     let mut y = rect.y + (rect.h - 110.0 * dp).max(20.0 * dp) * 0.5;
-    let ib = Rect::new(rect.x + (rect.w - ico_box_sz) * 0.5, y, ico_box_sz, ico_box_sz);
+    let ib = Rect::new(
+        rect.x + (rect.w - ico_box_sz) * 0.5,
+        y,
+        ico_box_sz,
+        ico_box_sz,
+    );
     list.rect_rounded(ib, 16.0 * dp, 4.0, palette.selected.with_alpha(0.75));
     list.icon(center_square(ib, 24.0 * dp), icon, palette.primary);
     y += ico_box_sz + 14.0 * dp;
 
     let inner_w = (rect.w - 32.0 * dp).max(80.0 * dp);
-    let (_, th) = list.text(atlas, title, rect.x + 16.0 * dp, y, 15.0 * dp, true, inner_w, 2, 1, palette.on_surface);
+    let (_, th) = list.text(
+        atlas,
+        title,
+        rect.x + 16.0 * dp,
+        y,
+        15.0 * dp,
+        true,
+        inner_w,
+        2,
+        1,
+        palette.on_surface,
+    );
     y += th.max(20.0 * dp) + 6.0 * dp;
     if !desc.is_empty() {
-        list.text(atlas, desc, rect.x + 16.0 * dp, y, 12.0 * dp, false, inner_w, 3, 1, palette.on_surface_variant);
+        list.text(
+            atlas,
+            desc,
+            rect.x + 16.0 * dp,
+            y,
+            12.0 * dp,
+            false,
+            inner_w,
+            3,
+            1,
+            palette.on_surface_variant,
+        );
     }
 }
 
@@ -632,7 +818,9 @@ pub fn draw_slider_track(
         bg_r,
         tr_h * 0.5,
         2.0,
-        palette.on_surface.with_alpha(if state.dark { 0.18 } else { 0.14 }),
+        palette
+            .on_surface
+            .with_alpha(if state.dark { 0.18 } else { 0.14 }),
     );
     let fill_w = (track_rect.w * frac).max(tr_h);
     if frac > 0.001 {
@@ -648,7 +836,11 @@ pub fn draw_slider_track(
     let cy = track_rect.y + track_rect.h * 0.5;
     if liquid {
         // Measured oblong pill thumb (26x17dp at rest, expanding into clear refractive glass capsule while dragged)
-        let (tw, th) = if dragging { (34.0 * dp, 22.0 * dp) } else { (26.0 * dp, 17.0 * dp) };
+        let (tw, th) = if dragging {
+            (34.0 * dp, 22.0 * dp)
+        } else {
+            (26.0 * dp, 17.0 * dp)
+        };
         let thumb_r = Rect::new(cx - tw * 0.5, cy - th * 0.5, tw, th);
         if dragging {
             list.glass(glass_spec(
@@ -663,7 +855,12 @@ pub fn draw_slider_track(
             ));
         } else {
             let shadow = Rect::new(thumb_r.x, thumb_r.y + 1.2 * dp, thumb_r.w, thumb_r.h);
-            list.rect_rounded(shadow, th * 0.5, 2.0, Rgba(0.0, 0.0, 0.0, if state.dark { 0.30 } else { 0.16 }));
+            list.rect_rounded(
+                shadow,
+                th * 0.5,
+                2.0,
+                Rgba(0.0, 0.0, 0.0, if state.dark { 0.30 } else { 0.16 }),
+            );
             list.rect_bordered(
                 thumb_r,
                 th * 0.5,
@@ -678,13 +875,22 @@ pub fn draw_slider_track(
         let thumb_r = Rect::new(cx - thumb_sz * 0.5, cy - thumb_sz * 0.5, thumb_sz, thumb_sz);
         if dragging {
             let glow_r = thumb_r.inset(-5.0 * dp, -5.0 * dp);
-            list.rect_rounded(glow_r, glow_r.h * 0.5, 2.0, palette.primary.with_alpha(0.28));
+            list.rect_rounded(
+                glow_r,
+                glow_r.h * 0.5,
+                2.0,
+                palette.primary.with_alpha(0.28),
+            );
         }
         list.rect_bordered(
             thumb_r,
             thumb_sz * 0.5,
             2.0,
-            if state.dark { Rgba::WHITE } else { palette.surface },
+            if state.dark {
+                Rgba::WHITE
+            } else {
+                palette.surface
+            },
             palette.primary,
             2.2 * dp,
         );

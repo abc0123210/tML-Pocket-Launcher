@@ -150,6 +150,7 @@ internal object RustUiBridge {
             IconResource(36, R.drawable.steam_icon, true, logo),
             IconResource(37, R.drawable.steam_cloud_import, true, ico),
             IconResource(38, R.drawable.steam_lock, true, ico),
+            IconResource(39, R.drawable.launcher_language, true, ico),
         )
     }
 
@@ -585,8 +586,11 @@ internal object RustUiBridge {
             )
             else -> emptyList()
         }
-        val translationTab = if (cfg.translationPage == page && cfg.translationLabel.isNotBlank() && cfg.translationPackage.activeFor(ui.language)) {
-            listOf(Triple("translation.view", ui.t(cfg.translationLabel), false))
+        val label = cfg.translationLabel.takeIf { cfg.translationPage == page }.orEmpty()
+        // Keep a non-interactive slot while the Workshop catalog or its translations load.
+        val translationSlotScreen = screenMode in setOf(6, 19, 20)
+        val translationTab = if (cfg.translationPackage.activeFor(ui.language) && (translationSlotScreen || label.isNotBlank())) {
+            listOf(Triple("translation.view", if (label.isBlank()) "" else ui.t(label), false))
         } else emptyList()
         val topImportLabel = if (page in setOf("manage", "textures", "players", "worlds")) ui.t("Import") else ""
         val returnToGameLabel = if (ui.returnToGame != null) ui.t("Return to game") else ""
@@ -660,7 +664,7 @@ internal object RustUiBridge {
             6 -> packMods(w, ui, lib, translations)
             7 -> packPacks(w, ui, lib)
             8, 9 -> packSaves(w, ui, lib, context, isPlayer = screenMode == 8)
-            10 -> packTextures(w, ui, lib, translations.values)
+            10 -> packTextures(w, ui, lib, translations)
             11 -> packBackups(w, ui, lib)
             12 -> packFiles(w, ui)
             13 -> packPatches(w, ui, lib)
@@ -1143,7 +1147,7 @@ internal object RustUiBridge {
             val updBadge = if (match?.optBoolean("update") == true && modUpdateTarget(mod, match, title) != null) "↑ ${match.optString("version")}" else ""
 
             w.str(id)
-            w.str(translations.titles[mod.workshopTitleId(lib)] ?: translations.values[mod.optString("title")]?.let(::stripTerrariaAndBbCode) ?: title)
+            w.str(translations.titles[mod.installedTitle(lib)]?.let(::stripTerrariaAndBbCode) ?: title)
             w.str(meta)
             w.str(librarySize(mod.optLong("size")))
             w.str(updBadge)
@@ -1316,7 +1320,7 @@ internal object RustUiBridge {
         }
     }
 
-    private fun packTextures(w: LauncherStateWriter, ui: LauncherUi, lib: RustLibraryState, translations: Map<String, String>) {
+    private fun packTextures(w: LauncherStateWriter, ui: LauncherUi, lib: RustLibraryState, translations: TranslationResult) {
         val ready = !lib.texturesLoading && !ui.state.optBoolean("busy")
         val visible = visibleTextures(lib)
         w.bool(ready)
@@ -1340,9 +1344,11 @@ internal object RustUiBridge {
             val file = entry.optString("file")
             val summary = listOf(entry.libraryString("author"), entry.libraryString("version"), librarySize(entry.optLong("size", -1)))
                 .filter(String::isNotBlank).joinToString(" · ")
-            val desc = (translations[entry.libraryString("description")] ?: entry.libraryString("description")).ifEmpty { ui.t("No description available") } + "\n\n$file"
+            val title = entry.textureTitle()
+            val desc = translations.text(title.pageScope(ui.page), entry.libraryString("description"))
+                .ifEmpty { ui.t("No description available") } + "\n\n$file"
             w.str(file)
-            w.str(translations[entry.optString("title")] ?: entry.optString("title").ifBlank { file })
+            w.str(translations.title(title).ifBlank { file })
             w.str(summary)
             w.str(desc)
             w.bool(entry.optBoolean("archived"))

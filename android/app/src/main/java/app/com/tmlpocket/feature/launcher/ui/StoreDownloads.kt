@@ -23,6 +23,7 @@ internal data class StoreTask(
     val modId: String = "",
     val downloadedBytes: Long = 0,
     val savedProgress: Int = -1,
+    val translationModId: String = "",
 ) {
     val active
         get() = status == "running" || status == "queued"
@@ -41,6 +42,7 @@ internal data class StoreTask(
             "status" to status,
             "message" to message,
             "installedModId" to modId,
+            "translationModId" to translationModId,
             "downloadedBytes" to downloadedBytes,
             "savedProgress" to savedProgress,
         )
@@ -121,6 +123,7 @@ internal class StoreDownloads(
             entry.optString("installedModId"),
             entry.optLong("downloadedBytes"),
             if (entry.has("savedProgress")) entry.optInt("savedProgress").coerceIn(-1, 100) else -1,
+            entry.libraryString("translationModId"),
         )
     }
 
@@ -185,7 +188,7 @@ internal class StoreDownloads(
                 }
         }
 
-    fun enqueue(method: String, params: JSONObject, name: String, source: String): Long? {
+    fun enqueue(method: String, params: JSONObject, name: String, source: String, translationModId: String = ""): Long? {
         require(method in methods)
         val show = method != "workshop.download" || params.optInt("appId") != 1281930
         matching(method, params)?.let {
@@ -208,6 +211,7 @@ internal class StoreDownloads(
                 name,
                 source,
                 session.state.optString("activeInstance"),
+                translationModId = translationModId,
             )
         tasks.add(task)
         save()

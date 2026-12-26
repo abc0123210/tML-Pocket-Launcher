@@ -533,7 +533,11 @@ pub unsafe extern "C" fn tml_perf_scan_black_runs(
             let run_start = y;
             while y < p.y_end {
                 let in_underworld = y >= p.underworld_layer;
-                let threshold = if in_underworld { 0.2f32 } else { p.base_threshold };
+                let threshold = if in_underworld {
+                    0.2f32
+                } else {
+                    p.base_threshold
+                };
 
                 let light_dy = y - p.light_area_y;
                 let brightness = if light_dx < 0
@@ -726,8 +730,7 @@ pub unsafe extern "C" fn tml_perf_scan_wall_candidates(
                             && ((frame_x >= 18 && frame_x <= 54)
                                 || (frame_x >= 108 && frame_x <= 144))
                     } else if frame_y == 18 {
-                        (frame_x >= 18 && frame_x <= 54)
-                            || (frame_x >= 108 && frame_x <= 144)
+                        (frame_x >= 18 && frame_x <= 54) || (frame_x >= 108 && frame_x <= 144)
                     } else if frame_y >= 90 && frame_y <= 196 {
                         frame_x <= 70 || (frame_x >= 144 && frame_x <= 232)
                     } else {
@@ -738,7 +741,8 @@ pub unsafe extern "C" fn tml_perf_scan_wall_candidates(
                         let left_bp = (*p.tile_states.add(idx - stride) >> 32) as u32;
                         let right_bp = (*p.tile_states.add(idx + stride) >> 32) as u32;
                         let left_solid = ((left_bp >> 24) & 1) == 0 && ((left_bp >> 25) & 7) == 0;
-                        let right_solid = ((right_bp >> 24) & 1) == 0 && ((right_bp >> 25) & 7) == 0;
+                        let right_solid =
+                            ((right_bp >> 24) & 1) == 0 && ((right_bp >> 25) & 7) == 0;
                         occludes = left_solid && right_solid;
                     }
                 }
@@ -1374,19 +1378,25 @@ unsafe fn liquid_prepare_finish_impl(
                 tw += d_val * inv_vis;
             }
             if (down.flags
-                & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID | LIQUID_CELL_IS_HALF_BRICK))
+                & (LIQUID_CELL_HAS_VISIBLE_LIQUID
+                    | LIQUID_CELL_IS_SOLID
+                    | LIQUID_CELL_IS_HALF_BRICK))
                 == 0
             {
                 bw -= up.visible_liquid_level * inv_vis;
             }
             if (left.flags
-                & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID | LIQUID_CELL_IS_HALF_BRICK))
+                & (LIQUID_CELL_HAS_VISIBLE_LIQUID
+                    | LIQUID_CELL_IS_SOLID
+                    | LIQUID_CELL_IS_HALF_BRICK))
                 == 0
             {
                 lw += right.visible_liquid_level * inv_vis;
             }
             if (right.flags
-                & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID | LIQUID_CELL_IS_HALF_BRICK))
+                & (LIQUID_CELL_HAS_VISIBLE_LIQUID
+                    | LIQUID_CELL_IS_SOLID
+                    | LIQUID_CELL_IS_HALF_BRICK))
                 == 0
             {
                 rw_f -= left.visible_liquid_level * inv_vis;
@@ -1397,11 +1407,12 @@ unsafe fn liquid_prepare_finish_impl(
             c.bottom_wall = bw;
             c.top_wall = tw;
 
-            let has_top = if (up.flags & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID)) == 0 {
-                true
-            } else {
-                tw != 0.0
-            };
+            let has_top =
+                if (up.flags & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID)) == 0 {
+                    true
+                } else {
+                    tw != 0.0
+                };
             let has_bottom =
                 if (down.flags & (LIQUID_CELL_HAS_VISIBLE_LIQUID | LIQUID_CELL_IS_SOLID)) == 0 {
                     true
@@ -1657,7 +1668,8 @@ unsafe fn liquid_prepare_finish_impl(
                 let has_wall = (c.flags & LIQUID_CELL_HAS_WALL) != 0;
                 let has_liq = (c.flags & LIQUID_CELL_HAS_LIQUID) != 0;
                 let has_edge = (c.flags & LIQUID_CELL_HAS_EDGE_DATA) != 0;
-                let is_visible = has_wall || !is_half || !has_liq || c.liquid_level >= 1.0 || has_edge;
+                let is_visible =
+                    has_wall || !is_half || !has_liq || c.liquid_level >= 1.0 || has_edge;
 
                 draw.is_visible = if is_visible { 1 } else { 0 };
                 draw.src_x = ((16.0f32 - vr * 16.0f32) as i32) + c.frame_off_x;
@@ -1679,8 +1691,10 @@ unsafe fn liquid_prepare_finish_impl(
                 draw.has_wall = if has_wall { 1 } else { 0 };
 
                 let vtype = (c.vis_type as usize).min(wm_len - 1);
-                let wave_px =
-                    pack_wave_color(*p.wave_mask_strength.add(vtype), *p.viscosity_mask.add(vtype));
+                let wave_px = pack_wave_color(
+                    *p.wave_mask_strength.add(vtype),
+                    *p.viscosity_mask.add(vtype),
+                );
                 *p.out_wave_mask.add(dst_idx) = wave_px;
 
                 if dy != 0 {
@@ -1793,8 +1807,11 @@ mod scalar {
                         if out_count >= out_cap {
                             return -1;
                         }
-                        *out_painted.add(out_count) =
-                            (1u64 << 63) | x_bits | y_bits | ((wtype as u64) << 32) | (wpaint << 48);
+                        *out_painted.add(out_count) = (1u64 << 63)
+                            | x_bits
+                            | y_bits
+                            | ((wtype as u64) << 32)
+                            | (wpaint << 48);
                         out_count += 1;
                     }
                 }

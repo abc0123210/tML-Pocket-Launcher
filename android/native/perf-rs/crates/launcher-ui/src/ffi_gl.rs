@@ -194,7 +194,12 @@ extern "C" {
     pub fn glUniform4f(location: GLint, v0: GLfloat, v1: GLfloat, v2: GLfloat, v3: GLfloat);
     pub fn glUniform4fv(location: GLint, count: GLsizei, value: *const GLfloat);
     pub fn glUniform2fv(location: GLint, count: GLsizei, value: *const GLfloat);
-    pub fn glUniformMatrix4fv(location: GLint, count: GLsizei, transpose: GLboolean, value: *const GLfloat);
+    pub fn glUniformMatrix4fv(
+        location: GLint,
+        count: GLsizei,
+        transpose: GLboolean,
+        value: *const GLfloat,
+    );
 
     pub fn glGenerateMipmap(target: GLenum);
     pub fn glGenTextures(n: GLsizei, textures: *mut GLuint);
@@ -244,12 +249,7 @@ extern "C" {
     pub fn glDeleteBuffers(n: GLsizei, buffers: *const GLuint);
     pub fn glBindBuffer(target: GLenum, buffer: GLuint);
     pub fn glBufferData(target: GLenum, size: GLsizeiptr, data: *const c_void, usage: GLenum);
-    pub fn glBufferSubData(
-        target: GLenum,
-        offset: GLintptr,
-        size: GLsizeiptr,
-        data: *const c_void,
-    );
+    pub fn glBufferSubData(target: GLenum, offset: GLintptr, size: GLsizeiptr, data: *const c_void);
     pub fn glEnableVertexAttribArray(index: GLuint);
     pub fn glVertexAttribPointer(
         index: GLuint,
@@ -273,7 +273,11 @@ pub fn log_msg(prio: c_int, msg: &str) {
     buf[..n].copy_from_slice(&bytes[..n]);
     buf[n] = 0;
     unsafe {
-        __android_log_write(prio, b"tMLRustUI\0".as_ptr() as *const c_char, buf.as_ptr() as *const c_char);
+        __android_log_write(
+            prio,
+            b"tMLRustUI\0".as_ptr() as *const c_char,
+            buf.as_ptr() as *const c_char,
+        );
     }
 }
 

@@ -10,6 +10,44 @@ class WorkshopReviewTest {
     private val first = TranslationScope("overview", "shared", "3806357873")
     private val second = first.copy(workshopId = "3270649420")
 
+    @Test fun onlyTheCompleteDocumentUsesTheFullCorrectionWithoutInference() = runBlocking {
+        var calls = 0
+        var full: String? = "Reviewed overview"
+        val memory = object : TranslationMemory {
+            override fun full(scope: TranslationScope) = full
+            override fun read(scope: TranslationScope, keys: List<String>) = emptyMap<String, String>()
+            override fun reviewed(scope: TranslationScope, keys: List<String>) = mapOf("Tools" to "Reviewed passage")
+            override fun save(scope: TranslationScope, values: Map<String, String>) = Unit
+        }
+        val translator = ModTextTranslation(memory = memory) { batch -> calls++; batch }
+        val document = listOf("Tools")
+        assertEquals("Reviewed overview", translator.translate(document, first).single())
+        assertEquals("Reviewed overview", translator.translate(listOf("A".repeat(70000)), first).single())
+        assertEquals("Reviewed passage", translator.translate(document, first.copy(complete = false)).single())
+        assertEquals(0, calls)
+        full = null
+        assertEquals("Reviewed passage", translator.translate(document, first).single())
+        assertEquals(0, calls)
+    }
+
+    @Test fun longDescriptionsStillMatchPassagesAndKeepTheTailAndFormatting() = runBlocking {
+        val source = "[b]Tools[/b]\n" + "Another line.\n".repeat(5500) + "Last line."
+        val memory = object : TranslationMemory {
+            override fun read(scope: TranslationScope, keys: List<String>) = emptyMap<String, String>()
+            override fun reviewed(scope: TranslationScope, keys: List<String>) = mapOf("Tools" to "Manual")
+            override fun save(scope: TranslationScope, values: Map<String, String>) = Unit
+        }
+        val translator = ModTextTranslation(memory = memory) { batch ->
+            assertTrue(batch.size <= 24 && batch.sumOf { it.length } <= 8192)
+            batch.map { it.replace("line", "entry") }
+        }
+        assertTrue(source.length > 65536)
+        assertEquals("Last line.", WorkshopReview.segments(source).last())
+        assertEquals(source.replace("Tools", "Manual").replace("line", "entry"), translator.translate(listOf(source), first).single())
+        val unbroken = "A".repeat(70000)
+        assertEquals(unbroken.lowercase(), ModTextTranslation { it.map(String::lowercase) }.translate(listOf(unbroken), first).single())
+    }
+
     @Test fun disambiguatesSectionsAndPreservesLists() = runBlocking {
         val calls = mutableListOf<Pair<String, List<String>>>()
         val translator = ModTextTranslation(engine = object : LocalBatchEngine {
@@ -62,6 +100,17 @@ class WorkshopReviewTest {
         assertTrue(WorkshopReview.needsReview("Boss health bar", zh.getValue("repeat")))
         assertTrue(WorkshopReview.needsReview("The red bird flies away", "The red bird flies away"))
         assertFalse(WorkshopReview.needsReview("Discord: https://example.org", "Discord: https://example.org"))
+    }
+
+    @Test fun unfinishedProseIsNotReusedAsAutomaticChineseTranslation() {
+        val source = "New tools. Both ultimates can hit bosses even while they are invulnerable or untargetable."
+        val partial = source.replace("New tools.", zh.getValue("heading"))
+        for (scene in listOf("overview", "textures", "changes")) {
+            assertFalse(WorkshopReview.cacheable(scene, "zh-Hans", source, partial))
+            assertTrue(WorkshopReview.cacheable(scene, "es", source, partial))
+            assertTrue(WorkshopReview.cacheable(scene, "zh-Hans", source, zh.getValue("global")))
+        }
+        assertTrue(WorkshopReview.cacheable("title", "zh-Hans", source, source))
     }
 
     @Test fun suspiciousResultsNeverBecomeReusableMemory() = runBlocking {

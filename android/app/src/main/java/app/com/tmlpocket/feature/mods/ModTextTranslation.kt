@@ -3,11 +3,14 @@ package app.com.tmlpocket.feature.mods
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+internal fun isTranslationWorkshopId(value: String): Boolean =
+    value.length in 1..20 && value.first() != '0' && value.all { it in '0'..'9' } && value.toULongOrNull() != null
+
 internal data class TranslationScope(
     val scene: String = "catalog", val modId: String = "", val workshopId: String = "",
-    val topic: String = "",
+    val topic: String = "", val complete: Boolean = true,
 ) {
-    val owner get() = if (workshopId.matches(Regex("[1-9][0-9]{0,19}"))) "workshop:$workshopId" else modId.lowercase()
+    val owner get() = if (isTranslationWorkshopId(workshopId)) "workshop:$workshopId" else modId.lowercase()
     val namespace get() = listOf(owner, modId.lowercase(), topic).joinToString("|")
 }
 
@@ -15,17 +18,23 @@ internal interface LocalBatchEngine {
     suspend fun process(texts: List<String>, scope: TranslationScope, preview: suspend (List<String>) -> Unit): List<String>
 }
 
+internal typealias ScopedTranslations = Map<TranslationScope, Map<String, String>>
+
 internal interface TranslationMemory {
+    fun full(scope: TranslationScope): String? = null
     fun read(scope: TranslationScope, keys: List<String>): Map<String, String>
     fun reviewed(scope: TranslationScope, keys: List<String>): Map<String, String> = emptyMap()
     fun save(scope: TranslationScope, values: Map<String, String>)
+    fun readTitles(keys: Map<TranslationScope, List<String>>): ScopedTranslations =
+        keys.mapValues { (scope, texts) -> read(scope, texts) }
+    fun saveTitles(values: ScopedTranslations) = values.forEach { (scope, texts) -> save(scope, texts) }
 }
 
 /** Markup stays outside inference. Numbers stay in the sentence and are checked in order. */
 internal class ModTextTranslation(
-    private val legacyTerms: Map<String, String> = emptyMap(),
     private val memory: TranslationMemory? = null,
     private val engine: LocalBatchEngine? = null,
+    private val targetLanguage: String = "zh-Hans",
     private val translateBatch: (suspend (List<String>) -> List<String>)? = null,
 ) {
     private val lock = Mutex()
@@ -36,6 +45,9 @@ internal class ModTextTranslation(
         source: List<String>, scope: TranslationScope = TranslationScope(),
         preview: (suspend (Map<String, String>) -> Unit)? = null,
     ): List<String> = lock.withLock {
+        if (scope.complete && source.size == 1 && scope.scene in setOf("overview", "title")) {
+            memory?.full(scope)?.let { return@withLock listOf(it) }
+        }
         if (scope.scene != "overview") return@withLock process(source, scope, preview)
         val documents = source.map(WorkshopReview::blocks)
         val values = mutableMapOf<Pair<String, String>, String>()
@@ -57,6 +69,53 @@ internal class ModTextTranslation(
             }
         }
         documents.map { lines -> lines.joinToString("\n") { values.getValue(it) } }
+    }
+
+    /** Manual names have already been resolved by ID. Keep cache ownership even when the
+     * selected policy can process the remaining text in a shared batch. */
+    suspend fun translateTitles(
+        titles: Collection<TranslationTitle>,
+        policyScope: (TranslationScope) -> TranslationScope,
+    ): Map<TranslationTitle, String> = lock.withLock {
+        val rows = titles.associateWith { split(it.source, false) }
+        val requested = rows.keys.groupBy { it.scope }.mapValues { (_, items) ->
+            items.flatMap { rows.getValue(it) }.filter { it.translate }.map { it.text }.distinct()
+        }
+        val hits = memory?.readTitles(requested).orEmpty()
+        val resolved = mutableMapOf<TranslationScope, MutableMap<String, String>>()
+        val batches = linkedMapOf<TranslationScope, MutableMap<String, MutableSet<TranslationScope>>>()
+        for ((scope, keys) in requested) {
+            val values = mutableMapOf<String, String>()
+            resolved[scope] = values
+            val policy = policyScope(scope)
+            for (key in keys) {
+                val hit = hits[scope]?.get(key)?.takeIf { safe(key, it) }
+                if (hit != null) values[key] = hit
+                else batches.getOrPut(policy) { linkedMapOf() }.getOrPut(key) { linkedSetOf() }.add(scope)
+            }
+        }
+        val fresh = mutableMapOf<TranslationScope, MutableMap<String, String>>()
+        for ((scope, owners) in batches) {
+            for (batch in translationBatches(owners.keys)) {
+                val output = requireNotNull(engine).process(batch, scope) {}
+                require(output.size == batch.size) { "Invalid translation response" }
+                batch.forEachIndexed { i, key ->
+                    val value = output[i].takeIf { safe(key, it) } ?: key
+                    for (owner in owners.getValue(key)) {
+                        resolved.getValue(owner)[key] = value
+                        if (value != key) fresh.getOrPut(owner) { mutableMapOf() }[key] = value
+                    }
+                }
+            }
+        }
+        if (fresh.isNotEmpty()) memory?.saveTitles(fresh)
+        buildMap {
+            for ((title, parts) in rows) {
+                val values = resolved.getValue(title.scope)
+                val text = parts.joinToString("") { if (it.translate) values.getValue(it.text) else it.text }
+                if (text != title.source) put(title, text)
+            }
+        }
     }
 
     private suspend fun process(
@@ -100,11 +159,7 @@ internal class ModTextTranslation(
             }
             if (immediate.isNotEmpty()) preview(immediate)
         }
-        val pending = mutableListOf<String>()
-        var chars = 0
-        suspend fun flush() {
-            if (pending.isEmpty()) return
-            val input = pending.toList()
+        suspend fun flush(input: List<String>) {
             val result = engine?.process(input, scope) { early ->
                 if (early.size == input.size) {
                     for ((i, text) in input.withIndex()) {
@@ -113,16 +168,16 @@ internal class ModTextTranslation(
                     publish()
                 }
             } ?: requireNotNull(translateBatch)(input)
-            require(result.size == pending.size) { "Invalid translation response" }
+            require(result.size == input.size) { "Invalid translation response" }
             val fresh = mutableMapOf<String, String>()
-            for ((i, key) in pending.withIndex()) {
+            for ((i, key) in input.withIndex()) {
                 val candidate = result[i]
                 if (!safe(key, candidate)) {
                     translated[key] = key
                     continue
                 }
                 translated[key] = candidate
-                if (candidate != key && (scope.scene != "overview" || !WorkshopReview.needsReview(key, candidate))) {
+                if (candidate != key && WorkshopReview.cacheable(scope.scene, targetLanguage, key, candidate)) {
                     fresh[key] = candidate
                     cache[scope to key] = candidate
                     cachedChars += key.length + candidate.length
@@ -135,31 +190,38 @@ internal class ModTextTranslation(
                 cachedChars -= entry.key.second.length + entry.value.length
                 iterator.remove()
             }
-            pending.clear()
-            chars = 0
         }
         val misses = keys.filter { key ->
             val hit = (stored[key] ?: exact[key])?.takeIf { safe(key, it) }
-                ?: legacyTerms[key.lowercase()]?.takeIf { safe(key, it) }
                 ?: cache[scope to key]
             if (hit != null) translated[key] = hit
             hit == null
         }
         if (misses.isNotEmpty()) publish()
-        for (key in misses) {
-            if (pending.size >= 24 || chars + key.length > 8192) flush()
-            pending.add(key)
-            chars += key.length
-        }
-        flush()
+        for (batch in translationBatches(misses)) flush(batch)
         return rows.map(::render)
     }
 
     internal data class Part(val text: String, val translate: Boolean = false)
 
     companion object {
+        fun translationBatches(keys: Collection<String>): Sequence<List<String>> = sequence {
+            var batch = mutableListOf<String>()
+            var chars = 0
+            for (key in keys) {
+                if (batch.isNotEmpty() && (batch.size >= 24 || chars + key.length > 8192)) {
+                    yield(batch)
+                    batch = mutableListOf()
+                    chars = 0
+                }
+                batch.add(key)
+                chars += key.length
+            }
+            if (batch.isNotEmpty()) yield(batch)
+        }
+
         internal fun split(text: String, overview: Boolean): List<Part> {
-            if (text.length > 65536) return listOf(Part(text))
+            if (text.length > WorkshopCorrection.FULL_TEXT_BYTES) return listOf(Part(text))
             val parts = mutableListOf<Part>()
             fun plain(raw: String) {
                 val value = raw.trim()

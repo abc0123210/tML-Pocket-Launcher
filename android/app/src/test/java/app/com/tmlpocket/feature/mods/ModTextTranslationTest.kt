@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ModTextTranslationTest {
+    @Test fun scopesAndTitlesUseOnlyCanonicalUnsignedWorkshopIds() {
+        for (id in listOf("1", "9223372036854775808", ULong.MAX_VALUE.toString())) {
+            assertEquals("workshop:$id", TranslationScope("overview", "TestMod", id).owner)
+            assertEquals(id, TranslationTitle("Name", id).scope.workshopId)
+        }
+        for (id in listOf("", "0", "01", "+1", "1٢", "18446744073709551616")) {
+            assertEquals("testmod", TranslationScope("overview", "TestMod", id).owner)
+            assertEquals("", TranslationTitle("Name", id).scope.workshopId)
+        }
+    }
+
     @Test fun preservesMarkupWhitespaceFormattingAndIdentifiers() = runBlocking {
         val requests = mutableListOf<String>()
         val translator = ModTextTranslation { input ->

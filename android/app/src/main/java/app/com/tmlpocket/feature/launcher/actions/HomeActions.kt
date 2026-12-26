@@ -2,6 +2,7 @@ package app.com.tmlpocket.feature.launcher.actions
 
 import app.com.tmlpocket.feature.launcher.ui.LauncherUi
 import app.com.tmlpocket.feature.launcher.ui.RustSettingsState
+import app.com.tmlpocket.feature.launcher.ui.TranslationWindow
 import app.com.tmlpocket.feature.launcher.ui.evaluatePerfFixesConflict
 import org.json.JSONObject
 
@@ -34,13 +35,15 @@ internal fun handleHomeAction(action: String, ui: LauncherUi, rustCfg: RustSetti
         action == "runtime.dismissSetup" -> ui.dismissRuntimeSetup()
         action == "runtime.component:10" || action == "runtime.component:11" ->
             ui.startDotnetRuntimeDownload(action.substringAfter(':'), selectForGame = false)
+        action.startsWith("translation.visible:") -> rustCfg.translationWindow = TranslationWindow.parse(action)
         action == "translation.view" -> {
             if (rustCfg.translationPage == ui.page && rustCfg.translationLabel in setOf("Show original", "Show translation")) {
                 rustCfg.translationOriginal = !rustCfg.translationOriginal
             }
         }
         action in setOf("translation.import", "translation.delete", "translation.on", "translation.off",
-            "translation.edit", "translation.clear", "translation.export") -> {
+            "translation.edit", "translation.clear", "translation.export", "translation.exportPack",
+            "translation.importCorrections", "translation.target", "translation.manage") -> {
             if (!rustCfg.translationBusy && rustCfg.translationAction.isEmpty()) rustCfg.translationAction = action
         }
         action in setOf("settings.font", "settings.icon", "settings.loading") ->

@@ -38,7 +38,7 @@ private val stoppedGameRequests = setOf(
     "runtime.download11", "controls.save", "controls.packs.save",
     "controls.packs.apply", "storage.enable", "launch.check",
     "terraria.mobile.use", "terraria.mobile.convert", "terraria.select",
-    "terraria.uninstall",
+    "terraria.uninstall", "translation.prepare", "translation.commit", "translation.export", "translation.remove",
 )
 
 internal fun requiresStoppedGame(name: String): Boolean = name in stoppedGameRequests

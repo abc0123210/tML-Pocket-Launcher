@@ -283,6 +283,7 @@ internal fun SharedFilePicker(
             "terraria-steam" -> "Steam files · ZIP"
             "terraria-gog" -> "GOG installer · .sh"
             "translation" -> "Translation package · ZIP"
+            "translation-corrections" -> "Correction file · JSONL"
             "image" -> "Background · PNG / JPG / WebP"
             "vulkan-driver" -> "Vulkan driver · ZIP"
             "backup-import" -> "Import saves · ZIP or folder"

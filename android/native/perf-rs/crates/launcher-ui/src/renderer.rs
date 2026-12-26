@@ -218,8 +218,23 @@ impl DrawList {
         });
     }
 
-    pub fn split_gradient(&mut self, rect: Rect, intro: Rect, radius: f32, start: Rgba, end: Rgba, background: Rgba) {
-        self.ops.push(DrawOp::SplitGradient { rect, intro, radius, start, end, background });
+    pub fn split_gradient(
+        &mut self,
+        rect: Rect,
+        intro: Rect,
+        radius: f32,
+        start: Rgba,
+        end: Rgba,
+        background: Rgba,
+    ) {
+        self.ops.push(DrawOp::SplitGradient {
+            rect,
+            intro,
+            radius,
+            start,
+            end,
+            background,
+        });
     }
 
     pub fn vertical_scrim(&mut self, rect: Rect, radius: f32, power: f32, top: Rgba, bottom: Rgba) {
@@ -254,7 +269,15 @@ impl DrawList {
         });
     }
 
-    pub fn thumb(&mut self, rect: Rect, thumb_id: u64, tint: Rgba, radius: f32, power: f32, crop_cover: bool) {
+    pub fn thumb(
+        &mut self,
+        rect: Rect,
+        thumb_id: u64,
+        tint: Rgba,
+        radius: f32,
+        power: f32,
+        crop_cover: bool,
+    ) {
         self.ops.push(DrawOp::Thumb {
             rect,
             thumb_id,
@@ -267,8 +290,15 @@ impl DrawList {
     }
 
     pub fn sprite_frame(&mut self, rect: Rect, thumb_id: u64, uv: [f32; 4], tint: Rgba) {
-        self.ops.push(DrawOp::Thumb { rect, thumb_id, uv: Some(uv), tint,
-            radius: 0.0, power: 2.0, crop_cover: false });
+        self.ops.push(DrawOp::Thumb {
+            rect,
+            thumb_id,
+            uv: Some(uv),
+            tint,
+            radius: 0.0,
+            power: 2.0,
+            crop_cover: false,
+        });
     }
 
     /// Looks up text in `atlas` (queueing rasterization if absent) and emits a draw quad if cached.
@@ -291,7 +321,8 @@ impl DrawList {
             return (0.0, 0.0);
         }
         let max_w_i = max_width.ceil().max(1.0) as i32;
-        if let Some(entry) = atlas.lookup_or_request(text, font_px, bold, max_w_i, max_lines, align) {
+        if let Some(entry) = atlas.lookup_or_request(text, font_px, bold, max_w_i, max_lines, align)
+        {
             if entry.width > 0.0 && entry.height > 0.0 {
                 let draw_x = match align {
                     1 => x + ((max_width - entry.width) * 0.5).max(0.0),
@@ -310,7 +341,10 @@ impl DrawList {
             (entry.width, entry.height)
         } else {
             // Reasonable height estimate before first-frame synchronous glyph rasterization completes.
-            (max_width.min(text.len() as f32 * font_px * 0.55), font_px * 1.35)
+            (
+                max_width.min(text.len() as f32 * font_px * 0.55),
+                font_px * 1.35,
+            )
         }
     }
 }
@@ -450,12 +484,48 @@ pub(crate) fn build_ui_render_cmds(
         let y1 = rect.bottom();
 
         out_verts.extend_from_slice(&[
-            UiVertex { pos: [x0, y0], uv: [uv[0], uv[1]], color: cvec, rect: rvec, params: pvec },
-            UiVertex { pos: [x1, y0], uv: [uv[2], uv[1]], color: cvec, rect: rvec, params: pvec },
-            UiVertex { pos: [x0, y1], uv: [uv[0], uv[3]], color: cvec, rect: rvec, params: pvec },
-            UiVertex { pos: [x1, y0], uv: [uv[2], uv[1]], color: cvec, rect: rvec, params: pvec },
-            UiVertex { pos: [x1, y1], uv: [uv[2], uv[3]], color: cvec, rect: rvec, params: pvec },
-            UiVertex { pos: [x0, y1], uv: [uv[0], uv[3]], color: cvec, rect: rvec, params: pvec },
+            UiVertex {
+                pos: [x0, y0],
+                uv: [uv[0], uv[1]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
+            UiVertex {
+                pos: [x1, y0],
+                uv: [uv[2], uv[1]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
+            UiVertex {
+                pos: [x0, y1],
+                uv: [uv[0], uv[3]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
+            UiVertex {
+                pos: [x1, y0],
+                uv: [uv[2], uv[1]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
+            UiVertex {
+                pos: [x1, y1],
+                uv: [uv[2], uv[3]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
+            UiVertex {
+                pos: [x0, y1],
+                uv: [uv[0], uv[3]],
+                color: cvec,
+                rect: rvec,
+                params: pvec,
+            },
         ]);
         if let Some(b) = open.as_mut() {
             b.vert_count += 6;
@@ -595,7 +665,11 @@ pub(crate) fn build_ui_render_cmds(
                 power,
                 crop_cover,
             } => {
-                let slot = atlas.icons.get(icon_id as usize).copied().unwrap_or_default();
+                let slot = atlas
+                    .icons
+                    .get(icon_id as usize)
+                    .copied()
+                    .unwrap_or_default();
                 if slot.tex != 0 {
                     let uv = compute_uv(slot.width, slot.height, rect, crop_cover);
                     push_quad(
@@ -630,7 +704,9 @@ pub(crate) fn build_ui_render_cmds(
             } => {
                 if let Some(&slot) = atlas.thumbs.get(&thumb_id) {
                     if slot.tex != 0 {
-                        let uv = uv.unwrap_or_else(|| compute_uv(slot.width, slot.height, rect, crop_cover));
+                        let uv = uv.unwrap_or_else(|| {
+                            compute_uv(slot.width, slot.height, rect, crop_cover)
+                        });
                         push_quad(
                             &mut open_batch,
                             verts,
@@ -715,7 +791,12 @@ fn cover_crop(video_aspect: f32, screen_aspect: f32) -> (f32, f32) {
 
 #[test]
 fn wallpaper_covers_the_viewport_without_stretching() {
-    for (video, screen) in [(16.0 / 9.0, 16.0 / 9.0), (9.0 / 16.0, 2.2), (2.4, 1.5), (1.0, 0.6)] {
+    for (video, screen) in [
+        (16.0 / 9.0, 16.0 / 9.0),
+        (9.0 / 16.0, 2.2),
+        (2.4, 1.5),
+        (1.0, 0.6),
+    ] {
         let (u, v) = cover_crop(video, screen);
         assert!(u > 0.0 && v > 0.0 && u.max(v) == 1.0);
         assert!((video * u / v - screen).abs() < 1e-5);
@@ -868,7 +949,10 @@ impl GlRenderer {
     pub fn is_ready(&self) -> bool {
         #[cfg(target_os = "android")]
         {
-            self.surface != EGL_NO_SURFACE && self.context != EGL_NO_CONTEXT && self.width > 0 && self.height > 0
+            self.surface != EGL_NO_SURFACE
+                && self.context != EGL_NO_CONTEXT
+                && self.width > 0
+                && self.height > 0
         }
         #[cfg(not(target_os = "android"))]
         {
@@ -931,7 +1015,8 @@ impl GlRenderer {
             let mut num = 0;
             let mut config = core::ptr::null_mut();
             if eglChooseConfig(display, attribs.as_ptr(), &mut config, 1, &mut num) == EGL_FALSE
-                || num < 1 || config.is_null()
+                || num < 1
+                || config.is_null()
             {
                 eglTerminate(display);
                 log_msg(ANDROID_LOG_ERROR, "eglChooseConfig ES3 failed");
@@ -979,7 +1064,10 @@ impl GlRenderer {
         self.height = h;
         atlas.init_gl();
         self.ensure_backdrop_fbo(w, h);
-        log_msg(ANDROID_LOG_INFO, "Rust OpenGL ES 3.0 Liquid Glass UI surface ready");
+        log_msg(
+            ANDROID_LOG_INFO,
+            "Rust OpenGL ES 3.0 Liquid Glass UI surface ready",
+        );
         true
     }
 
@@ -990,7 +1078,9 @@ impl GlRenderer {
 
     #[cfg(target_os = "android")]
     unsafe fn init_gl_objects(&mut self) -> bool {
-        let Some(bp) = compile_program(shaders::FULLSCREEN_VS, shaders::BACKDROP_FS) else { return false };
+        let Some(bp) = compile_program(shaders::FULLSCREEN_VS, shaders::BACKDROP_FS) else {
+            return false;
+        };
 
         self.backdrop_prog = Some(BackdropProgram {
             prog: bp,
@@ -1001,13 +1091,17 @@ impl GlRenderer {
             u_orb_colors: loc(bp, b"uOrbColors\0"),
         });
 
-        let Some(blp) = compile_program(shaders::FULLSCREEN_VS, shaders::BLIT_FS) else { return false };
+        let Some(blp) = compile_program(shaders::FULLSCREEN_VS, shaders::BLIT_FS) else {
+            return false;
+        };
         self.blit_prog = Some(BlitProgram {
             prog: blp,
             u_tex: loc(blp, b"uTex\0"),
         });
 
-        let Some(gp) = compile_program(shaders::GLASS_VS, shaders::GLASS_FS) else { return false };
+        let Some(gp) = compile_program(shaders::GLASS_VS, shaders::GLASS_FS) else {
+            return false;
+        };
         self.glass_prog = Some(GlassProgram {
             prog: gp,
             u_backdrop: loc(gp, b"uBackdrop\0"),
@@ -1033,7 +1127,9 @@ impl GlRenderer {
             u_flat_border_w: loc(gp, b"uFlatBorderWidth\0"),
         });
 
-        let Some(up) = compile_program(shaders::UI_VS, shaders::UI_FS) else { return false };
+        let Some(up) = compile_program(shaders::UI_VS, shaders::UI_FS) else {
+            return false;
+        };
         self.ui_prog = Some(UiProgram {
             prog: up,
             u_viewport: loc(up, b"uViewport\0"),
@@ -1054,7 +1150,12 @@ impl GlRenderer {
         glBindBuffer(GL_ARRAY_BUFFER, self.ui_vbo);
         let stride = core::mem::size_of::<UiVertex>() as GLsizei;
         let initial_verts: usize = 512 * 6;
-        glBufferData(GL_ARRAY_BUFFER, (stride as isize) * (initial_verts as isize), core::ptr::null(), GL_STREAM_DRAW);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            (stride as isize) * (initial_verts as isize),
+            core::ptr::null(),
+            GL_STREAM_DRAW,
+        );
         self.ui_vbo_cap_verts = initial_verts;
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, 0 as *const c_void);
@@ -1071,7 +1172,12 @@ impl GlRenderer {
     }
 
     #[cfg(target_os = "android")]
-    pub unsafe fn set_wallpaper(&mut self, texture: GLuint, aspect: f32, transform: *const f32) -> bool {
+    pub unsafe fn set_wallpaper(
+        &mut self,
+        texture: GLuint,
+        aspect: f32,
+        transform: *const f32,
+    ) -> bool {
         if texture == 0 {
             self.wallpaper = None;
             return true;
@@ -1133,7 +1239,13 @@ impl GlRenderer {
         );
         glGenFramebuffers(1, &mut self.backdrop_fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, self.backdrop_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, self.backdrop_tex, 0);
+        glFramebufferTexture2D(
+            GL_FRAMEBUFFER,
+            GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_2D,
+            self.backdrop_tex,
+            0,
+        );
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         self.backdrop_w = bw;
         self.backdrop_h = bh;
@@ -1264,7 +1376,8 @@ impl GlRenderer {
         glBindFramebuffer(GL_FRAMEBUFFER, self.backdrop_fbo);
         glViewport(0, 0, self.backdrop_w, self.backdrop_h);
         glDisable(GL_BLEND);
-        if let (Some(wp), Some((texture, aspect, matrix))) = (&self.wallpaper_prog, &self.wallpaper) {
+        if let (Some(wp), Some((texture, aspect, matrix))) = (&self.wallpaper_prog, &self.wallpaper)
+        {
             let (sx, sy) = cover_crop(*aspect, vw / vh);
             glUseProgram(wp.prog);
             glActiveTexture(GL_TEXTURE0);
@@ -1299,7 +1412,13 @@ impl GlRenderer {
                 Rgba::from_rgb_hex(0xcfe0f7, 1.0)
             };
             glUniform4f(bp.u_base, base.0, base.1, base.2, base.3);
-            glUniform4f(bp.u_secondary, secondary.0, secondary.1, secondary.2, secondary.3);
+            glUniform4f(
+                bp.u_secondary,
+                secondary.0,
+                secondary.1,
+                secondary.2,
+                secondary.3,
+            );
 
             // Exact harmonic orbits from FlowingGlassBackdrop.kt (28s period).
             const PERIOD: f64 = 28_000_000_000.0;
@@ -1308,7 +1427,8 @@ impl GlRenderer {
             for i in 0..4 {
                 let p = (i as f64) * core::f64::consts::FRAC_PI_2;
                 centers[i * 2] = (0.5 + 0.37 * (a + p).cos() + 0.09 * (2.0 * a - p).sin()) as f32;
-                centers[i * 2 + 1] = (0.5 + 0.39 * (a + p).sin() + 0.07 * (2.0 * a + p).cos()) as f32;
+                centers[i * 2 + 1] =
+                    (0.5 + 0.39 * (a + p).sin() + 0.07 * (2.0 * a + p).cos()) as f32;
             }
             glUniform2fv(bp.u_orb_centers, 4, centers.as_ptr());
 
@@ -1352,7 +1472,12 @@ impl GlRenderer {
 
         // Pass 3: Render ordered DrawList (Glass panels + UI primitives + Text).
         glEnable(GL_BLEND);
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendFuncSeparate(
+            GL_SRC_ALPHA,
+            GL_ONE_MINUS_SRC_ALPHA,
+            GL_ONE,
+            GL_ONE_MINUS_SRC_ALPHA,
+        );
 
         let transparency = state.liquid_transparency.clamp(0, 100) as f32;
         let reduce_transparency = ((48.0 - transparency) / 48.0).clamp(0.0, 1.0);
@@ -1374,10 +1499,16 @@ impl GlRenderer {
             if needed > self.ui_vbo_cap_verts {
                 self.ui_vbo_cap_verts = needed.next_power_of_two().max(512 * 6);
             }
-            let cap_bytes = (self.ui_vbo_cap_verts * core::mem::size_of::<UiVertex>()) as GLsizeiptr;
+            let cap_bytes =
+                (self.ui_vbo_cap_verts * core::mem::size_of::<UiVertex>()) as GLsizeiptr;
             let used_bytes = (needed * core::mem::size_of::<UiVertex>()) as GLsizeiptr;
             glBindBuffer(GL_ARRAY_BUFFER, self.ui_vbo);
-            glBufferData(GL_ARRAY_BUFFER, cap_bytes, core::ptr::null(), GL_STREAM_DRAW);
+            glBufferData(
+                GL_ARRAY_BUFFER,
+                cap_bytes,
+                core::ptr::null(),
+                GL_STREAM_DRAW,
+            );
             glBufferSubData(
                 GL_ARRAY_BUFFER,
                 0,
@@ -1435,7 +1566,13 @@ impl GlRenderer {
                             active_prog = 1;
                             bound_ui_tex = 0;
                         }
-                        glUniform4f(gp.u_rect, spec.rect.x, spec.rect.y, spec.rect.right(), spec.rect.bottom());
+                        glUniform4f(
+                            gp.u_rect,
+                            spec.rect.x,
+                            spec.rect.y,
+                            spec.rect.right(),
+                            spec.rect.bottom(),
+                        );
                         glUniform1f(gp.u_radius, spec.radius);
                         glUniform1f(gp.u_power, spec.power);
                         glUniform1f(gp.u_blur_factor, spec.blur_factor);
@@ -1447,8 +1584,20 @@ impl GlRenderer {
                             spec.tint_override.3,
                         );
                         glUniform1f(gp.u_press_boost, spec.press_boost);
-                        glUniform4f(gp.u_flat_fill, spec.flat_fill.0, spec.flat_fill.1, spec.flat_fill.2, spec.flat_fill.3);
-                        glUniform4f(gp.u_flat_border, spec.flat_border.0, spec.flat_border.1, spec.flat_border.2, spec.flat_border.3);
+                        glUniform4f(
+                            gp.u_flat_fill,
+                            spec.flat_fill.0,
+                            spec.flat_fill.1,
+                            spec.flat_fill.2,
+                            spec.flat_fill.3,
+                        );
+                        glUniform4f(
+                            gp.u_flat_border,
+                            spec.flat_border.0,
+                            spec.flat_border.1,
+                            spec.flat_border.2,
+                            spec.flat_border.3,
+                        );
                         glUniform1f(gp.u_flat_border_w, spec.flat_border_w);
                         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                     }
@@ -1463,12 +1612,36 @@ impl GlRenderer {
                             bound_ui_tex = 0;
                         }
                         if batch.uses_border {
-                            glUniform4f(up.u_border_color, batch.border.0, batch.border.1, batch.border.2, batch.border.3);
+                            glUniform4f(
+                                up.u_border_color,
+                                batch.border.0,
+                                batch.border.1,
+                                batch.border.2,
+                                batch.border.3,
+                            );
                         }
                         if batch.uses_grad {
-                            glUniform4f(up.u_grad_c0, batch.g0.0, batch.g0.1, batch.g0.2, batch.g0.3);
-                            glUniform4f(up.u_grad_c1, batch.g1.0, batch.g1.1, batch.g1.2, batch.g1.3);
-                            glUniform4f(up.u_grad_c2, batch.g2.0, batch.g2.1, batch.g2.2, batch.g2.3);
+                            glUniform4f(
+                                up.u_grad_c0,
+                                batch.g0.0,
+                                batch.g0.1,
+                                batch.g0.2,
+                                batch.g0.3,
+                            );
+                            glUniform4f(
+                                up.u_grad_c1,
+                                batch.g1.0,
+                                batch.g1.1,
+                                batch.g1.2,
+                                batch.g1.3,
+                            );
+                            glUniform4f(
+                                up.u_grad_c2,
+                                batch.g2.0,
+                                batch.g2.1,
+                                batch.g2.2,
+                                batch.g2.3,
+                            );
                         }
                         if batch.tex != 0 && batch.tex != bound_ui_tex {
                             glActiveTexture(GL_TEXTURE0);
@@ -1476,7 +1649,11 @@ impl GlRenderer {
                             glUniform1i(up.u_tex, 0);
                             bound_ui_tex = batch.tex;
                         }
-                        glDrawArrays(GL_TRIANGLES, batch.start_vert as GLint, batch.vert_count as GLsizei);
+                        glDrawArrays(
+                            GL_TRIANGLES,
+                            batch.start_vert as GLint,
+                            batch.vert_count as GLsizei,
+                        );
                     }
                 }
             }

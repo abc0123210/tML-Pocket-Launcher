@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.com.tmlpocket.feature.mods.TranslationTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -34,7 +35,7 @@ private fun normalize(text: String) =
 
 private fun compact(text: String) = text.replace(workshopSeparators, "")
 
-private fun JSONObject.tag(tag: String): String {
+internal fun JSONObject.tag(tag: String): String {
     val values = optJSONObject("keyValues") ?: return ""
     val name = values.keys().asSequence().firstOrNull { it.equals(tag, ignoreCase = true) } ?: return ""
     return values.optString(name)
@@ -121,12 +122,15 @@ private suspend fun workshopDependencies(ui: LauncherUi, id: String): List<Works
     return mergeDependencies(children, info.tag("modreferences"), info.tag("name"))
 }
 
+internal fun WorkshopDependency.translationTitle() = TranslationTitle(title.ifBlank { name }, workshopId, name)
+
 @Composable
 internal fun StoreWorkshopDownload(
     ui: LauncherUi,
     target: JSONObject,
     title: String,
     compact: Boolean = false,
+    translationModId: String = "",
 ) {
     val queue = LocalStoreDownloads.current
     val scope = rememberCoroutineScope()
@@ -135,9 +139,9 @@ internal fun StoreWorkshopDownload(
     val source = if (app == MODS) "tModLoader Workshop" else "Terraria Workshop"
     val task = queue.matching("workshop.download", target)
     val instance = ui.state.optString("activeInstance")
-    var failed by remember(instance, title) { mutableStateOf("") }
-    var dependencies by remember(instance, title) { mutableStateOf(emptyList<WorkshopDependency>()) }
-    var checking by remember(instance, title) { mutableStateOf(false) }
+    var failed by remember(instance, id, title) { mutableStateOf("") }
+    var dependencies by remember(instance, id, title) { mutableStateOf(emptyList<WorkshopDependency>()) }
+    var checking by remember(instance, id, title) { mutableStateOf(false) }
     fun enqueue() {
         if (ui.state.optString("activeInstance") == instance) {
             queue.enqueue(
@@ -145,6 +149,7 @@ internal fun StoreWorkshopDownload(
                 JSONObject(target.toString()).put("title", title),
                 title,
                 source,
+                translationModId,
             )
         }
     }
@@ -229,9 +234,11 @@ internal fun StoreWorkshopDownload(
                 Column {
                     if (failed.isNotBlank()) Text(ui.t(failed))
                     else {
-                        val translations = rememberModTranslations(ui, (listOf(title) + dependencies.map { it.title }).distinct())
-                        Text(ui.t("{name} lists the following workshop dependencies.").replace("{name}", translations[title] ?: title))
-                        dependencies.forEach { Text(translations[it.title] ?: it.title) }
+                        val parent = TranslationTitle(title, id, translationModId.ifBlank { target.libraryString("expectedMod") })
+                        val children = remember(dependencies) { dependencies.map { it.translationTitle() } }
+                        val translations = rememberWorkshopTitles(ui, listOf(parent) + children)
+                        Text(ui.t("{name} lists the following workshop dependencies.").replace("{name}", translations.title(parent)))
+                        children.forEach { Text(translations.title(it)) }
                     }
                 }
             },

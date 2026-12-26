@@ -42,7 +42,8 @@ type CreateSessionFn = unsafe extern "C" fn(
 type UpdateTargetFn = unsafe extern "C" fn(*mut APerformanceHintSession, i64) -> c_int;
 type ReportActualFn = unsafe extern "C" fn(*mut APerformanceHintSession, i64) -> c_int;
 type CloseSessionFn = unsafe extern "C" fn(*mut APerformanceHintSession);
-type SetThreadsFn = unsafe extern "C" fn(*mut APerformanceHintSession, *const c_int, usize) -> c_int;
+type SetThreadsFn =
+    unsafe extern "C" fn(*mut APerformanceHintSession, *const c_int, usize) -> c_int;
 type GetPreferredRateFn = unsafe extern "C" fn(*mut APerformanceHintManager) -> i64;
 
 #[cfg(target_os = "android")]
@@ -252,13 +253,41 @@ impl AdpfState {
                     let p_threads = sym(b"APerformanceHint_setThreads\0");
                     let p_rate = sym(b"APerformanceHint_getPreferredUpdateRateNanos\0");
 
-                    self.get_manager = if p_mgr.is_null() { None } else { Some(std::mem::transmute(p_mgr)) };
-                    self.create_session = if p_create.is_null() { None } else { Some(std::mem::transmute(p_create)) };
-                    self.update_target = if p_update.is_null() { None } else { Some(std::mem::transmute(p_update)) };
-                    self.report_actual = if p_report.is_null() { None } else { Some(std::mem::transmute(p_report)) };
-                    self.close_session = if p_close.is_null() { None } else { Some(std::mem::transmute(p_close)) };
-                    self.set_threads = if p_threads.is_null() { None } else { Some(std::mem::transmute(p_threads)) };
-                    self.get_preferred_rate = if p_rate.is_null() { None } else { Some(std::mem::transmute(p_rate)) };
+                    self.get_manager = if p_mgr.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_mgr))
+                    };
+                    self.create_session = if p_create.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_create))
+                    };
+                    self.update_target = if p_update.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_update))
+                    };
+                    self.report_actual = if p_report.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_report))
+                    };
+                    self.close_session = if p_close.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_close))
+                    };
+                    self.set_threads = if p_threads.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_threads))
+                    };
+                    self.get_preferred_rate = if p_rate.is_null() {
+                        None
+                    } else {
+                        Some(std::mem::transmute(p_rate))
+                    };
                 }
 
                 if let (Some(get_mgr), Some(_), Some(_), Some(_), Some(_)) = (
@@ -376,7 +405,9 @@ pub extern "C" fn rs_perf_adpf_report_frame_work(
                     if unsafe { set_threads(state.session, &tid, 1) } == 0 {
                         state.session_tid = tid;
                         updated = true;
-                        log::info(&format!("ADPF: updated NDK hint session thread (tid={tid})"));
+                        log::info(&format!(
+                            "ADPF: updated NDK hint session thread (tid={tid})"
+                        ));
                     }
                 }
                 if !updated {
@@ -433,7 +464,9 @@ pub extern "C" fn rs_perf_adpf_report_frame_work(
             if state.backend == AdpfBackend::JavaFallback {
                 state.backend = AdpfBackend::Unavailable;
                 UNAVAILABLE.store(true, Ordering::Release);
-                log::info("ADPF: Java PerformanceHintManager unsupported on this device; disabling");
+                log::info(
+                    "ADPF: Java PerformanceHintManager unsupported on this device; disabling",
+                );
             }
         }
     }
@@ -481,17 +514,33 @@ mod tests {
 
     #[test]
     fn clamps_target_and_thermal_values() {
-        assert_eq!(clamp_target_duration_nanos(0), DEFAULT_TARGET_WORK_DURATION_NANOS);
-        assert_eq!(clamp_target_duration_nanos(-10), DEFAULT_TARGET_WORK_DURATION_NANOS);
-        assert_eq!(clamp_target_duration_nanos(1_000_000), MIN_TARGET_WORK_DURATION_NANOS);
-        assert_eq!(clamp_target_duration_nanos(500_000_000), MAX_TARGET_WORK_DURATION_NANOS);
+        assert_eq!(
+            clamp_target_duration_nanos(0),
+            DEFAULT_TARGET_WORK_DURATION_NANOS
+        );
+        assert_eq!(
+            clamp_target_duration_nanos(-10),
+            DEFAULT_TARGET_WORK_DURATION_NANOS
+        );
+        assert_eq!(
+            clamp_target_duration_nanos(1_000_000),
+            MIN_TARGET_WORK_DURATION_NANOS
+        );
+        assert_eq!(
+            clamp_target_duration_nanos(500_000_000),
+            MAX_TARGET_WORK_DURATION_NANOS
+        );
         assert_eq!(clamp_target_duration_nanos(8_333_333), 8_333_333);
 
         assert!(!is_valid_actual_duration_nanos(0));
         assert!(!is_valid_actual_duration_nanos(-1));
         assert!(is_valid_actual_duration_nanos(1));
-        assert!(is_valid_actual_duration_nanos(MAX_VALID_ACTUAL_WORK_DURATION_NANOS));
-        assert!(!is_valid_actual_duration_nanos(MAX_VALID_ACTUAL_WORK_DURATION_NANOS + 1));
+        assert!(is_valid_actual_duration_nanos(
+            MAX_VALID_ACTUAL_WORK_DURATION_NANOS
+        ));
+        assert!(!is_valid_actual_duration_nanos(
+            MAX_VALID_ACTUAL_WORK_DURATION_NANOS + 1
+        ));
 
         assert_eq!(clamp_thermal_pressure(-5), THERMAL_PRESSURE_NORMAL);
         assert_eq!(clamp_thermal_pressure(1), THERMAL_PRESSURE_WARM);

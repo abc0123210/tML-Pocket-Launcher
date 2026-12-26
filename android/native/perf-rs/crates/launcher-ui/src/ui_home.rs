@@ -139,6 +139,9 @@ pub struct UiController {
     pending_slider: Option<SliderRegion>,
     active_slider: Option<(u32, i32, String)>,
     pub actions: VecDeque<String>,
+    pub(crate) translation_rows: Vec<usize>,
+    last_translation_rows: Vec<usize>,
+    last_translation_page: &'static str,
 }
 
 impl UiController {
@@ -191,6 +194,9 @@ impl UiController {
             pending_slider: None,
             active_slider: None,
             actions: VecDeque::new(),
+            translation_rows: Vec::new(),
+            last_translation_rows: Vec::new(),
+            last_translation_page: "",
         }
     }
 
@@ -230,13 +236,14 @@ impl UiController {
         let was_net_modal = self.state.modal_kind == ModalKind::DotnetSetup;
         let is_net_modal = next.modal_kind == ModalKind::DotnetSetup;
         if !was_net_modal && is_net_modal {
-            self.selected_dotnet_major = if next.preferred_dotnet_major == 11 && next.net11_supported {
-                11
-            } else if next.net10_supported {
-                10
-            } else {
-                11
-            };
+            self.selected_dotnet_major =
+                if next.preferred_dotnet_major == 11 && next.net11_supported {
+                    11
+                } else if next.net10_supported {
+                    10
+                } else {
+                    11
+                };
         }
         if !next.s_toast.is_empty() {
             self.last_toast_text = next.s_toast.clone();
@@ -245,17 +252,24 @@ impl UiController {
     }
 
     pub fn on_touch(&mut self, action: i32, x: f32, y: f32, density: f32) {
-        let save_panel = matches!(&self.state.library, LibraryPayload::Saves(s) if !s.expanded.is_empty());
-        if matches!(self.state.library, LibraryPayload::Saves(_)) && self.local_confirm.is_none()
-            && self.state.modal_kind == ModalKind::None && self.save_view.touch(action, x, y, density) {
+        let save_panel =
+            matches!(&self.state.library, LibraryPayload::Saves(s) if !s.expanded.is_empty());
+        if matches!(self.state.library, LibraryPayload::Saves(_))
+            && self.local_confirm.is_none()
+            && self.state.modal_kind == ModalKind::None
+            && self.save_view.touch(action, x, y, density)
+        {
             if let Some(pid) = self.pressed_hit_id.take() {
-                if let Some(b) = self.bounces.get_mut(&pid) { b.cancel(); }
+                if let Some(b) = self.bounces.get_mut(&pid) {
+                    b.cancel();
+                }
             }
             self.pointer_down = false;
             self.pointer_pos = None;
             return;
         }
-        let modal_open = save_panel || self.state.modal_kind != ModalKind::None || self.local_confirm.is_some();
+        let modal_open =
+            save_panel || self.state.modal_kind != ModalKind::None || self.local_confirm.is_some();
         let overlay_open = modal_open || self.open_dropdown_id.is_some();
         match action {
             0 => {
@@ -346,7 +360,9 @@ impl UiController {
                     && self.state.screen_mode != ScreenMode::DotnetDownload
                     && !overlay_open
                     && self.max_scroll > 0.5
-                    && self.scroll_viewport.contains(self.pointer_down_pos.0, self.pointer_down_pos.1)
+                    && self
+                        .scroll_viewport
+                        .contains(self.pointer_down_pos.0, self.pointer_down_pos.1)
                 {
                     let dy_total = (y - self.pointer_down_pos.1).abs();
                     if dy_total > 8.0 * density {
@@ -377,7 +393,8 @@ impl UiController {
                 if let Some(ps) = self.pending_slider.take() {
                     if !self.dragging_scroll {
                         let val = ps.value_for_x(x);
-                        self.actions.push_back(format!("{}:{val}", ps.action_prefix));
+                        self.actions
+                            .push_back(format!("{}:{val}", ps.action_prefix));
                     }
                     self.dragging_scroll = false;
                     return;
@@ -635,7 +652,10 @@ impl UiController {
         if !self.pointer_down && self.scroll_vel.abs() > 1.0 && self.max_scroll > 0.5 {
             self.scroll_y = (self.scroll_y + self.scroll_vel * dt).clamp(0.0, self.max_scroll);
             self.scroll_vel *= (-10.0 * dt).exp();
-            if self.scroll_vel.abs() <= 1.0 || self.scroll_y <= 0.0 || self.scroll_y >= self.max_scroll {
+            if self.scroll_vel.abs() <= 1.0
+                || self.scroll_y <= 0.0
+                || self.scroll_y >= self.max_scroll
+            {
                 self.scroll_vel = 0.0;
             }
         }
@@ -652,8 +672,16 @@ impl UiController {
         }
         self.dl_indeterminate_phase = (self.dl_indeterminate_phase + dt * 1.15) % 1.0;
 
-        let toast_target = if self.state.s_toast.is_empty() { 0.0 } else { 1.0 };
-        let tk = if self.state.motion { 1.0 - (-16.0 * dt).exp() } else { 1.0 };
+        let toast_target = if self.state.s_toast.is_empty() {
+            0.0
+        } else {
+            1.0
+        };
+        let tk = if self.state.motion {
+            1.0 - (-16.0 * dt).exp()
+        } else {
+            1.0
+        };
         self.toast_alpha += (toast_target - self.toast_alpha) * tk;
         if (toast_target - self.toast_alpha).abs() < 0.001 {
             self.toast_alpha = toast_target;
@@ -703,7 +731,11 @@ impl UiController {
         if (self.dl_anim_fraction - target_frac).abs() > 0.002 {
             return true;
         }
-        let toast_target = if self.state.s_toast.is_empty() { 0.0 } else { 1.0 };
+        let toast_target = if self.state.s_toast.is_empty() {
+            0.0
+        } else {
+            1.0
+        };
         if (self.toast_alpha - toast_target).abs() > 0.002 {
             return true;
         }
@@ -726,7 +758,8 @@ impl UiController {
     }
 
     pub fn is_settings_cat_pressed(&self) -> bool {
-        self.pressed_hit_id.map_or(false, |id| (4010..4025).contains(&id))
+        self.pressed_hit_id
+            .map_or(false, |id| (4010..4025).contains(&id))
     }
 
     pub fn bounce_scale(&self, id: u32) -> f32 {
@@ -737,12 +770,24 @@ impl UiController {
         rect.scale_centered(self.bounce_scale(id))
     }
 
-    pub fn push_hit_bounced(&mut self, id: u32, rect: Rect, action: impl Into<String>, enabled: bool) -> (f32, Rect) {
+    pub fn push_hit_bounced(
+        &mut self,
+        id: u32,
+        rect: Rect,
+        action: impl Into<String>,
+        enabled: bool,
+    ) -> (f32, Rect) {
         let p = self.push_hit(id, rect, action, enabled);
         (p, self.bounce_rect(id, rect))
     }
 
-    pub fn push_hit(&mut self, id: u32, rect: Rect, action: impl Into<String>, enabled: bool) -> f32 {
+    pub fn push_hit(
+        &mut self,
+        id: u32,
+        rect: Rect,
+        action: impl Into<String>,
+        enabled: bool,
+    ) -> f32 {
         let Some(clipped) = Self::clip_rect(rect, self.hit_clip) else {
             return 0.0;
         };
@@ -786,6 +831,27 @@ impl UiController {
         }
     }
 
+    // Reuse the same culling decisions as drawing, including partially visible cards.
+    fn publish_translation_rows(&mut self, page: &'static str) {
+        if page == self.last_translation_page && self.translation_rows == self.last_translation_rows
+        {
+            return;
+        }
+        if !page.is_empty() {
+            let rows = self
+                .translation_rows
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            self.actions
+                .push_back(format!("translation.visible:{page}:{rows}"));
+        }
+        self.last_translation_page = page;
+        self.last_translation_rows
+            .clone_from(&self.translation_rows);
+    }
+
     pub fn build_frame(
         &mut self,
         width: f32,
@@ -796,6 +862,7 @@ impl UiController {
         list: &mut DrawList,
     ) {
         list.clear();
+        self.translation_rows.clear();
         self.hits.clear();
         self.sliders.clear();
         self.active_dropdown = None;
@@ -814,8 +881,12 @@ impl UiController {
 
         if state.screen_mode == ScreenMode::DotnetDownload {
             self.build_dotnet_download(&state, &palette, width, height, density, atlas, list);
-        } else if let (ScreenMode::Notice, LibraryPayload::Notice(notice)) = (state.screen_mode, &state.library) {
-            ui_store::build_notice_screen(self, &state, notice, &palette, width, height, density, atlas, list);
+        } else if let (ScreenMode::Notice, LibraryPayload::Notice(notice)) =
+            (state.screen_mode, &state.library)
+        {
+            ui_store::build_notice_screen(
+                self, &state, notice, &palette, width, height, density, atlas, list,
+            );
         } else {
             self.build_shell_and_page(&state, &palette, width, height, density, dt, atlas, list);
             if let LibraryPayload::Saves(saves) = &state.library {
@@ -824,11 +895,15 @@ impl UiController {
                     self.sliders.clear();
                     self.hit_clip = None;
                     self.save_view.regions.clear();
-                    crate::ui_saves::panel(self, saves, &palette, width, height, density, atlas, list);
+                    crate::ui_saves::panel(
+                        self, saves, &palette, width, height, density, atlas, list,
+                    );
                 }
             }
             if let Some(local) = self.local_confirm.clone() {
-                self.build_local_confirm(&state, &local, &palette, width, height, density, atlas, list);
+                self.build_local_confirm(
+                    &state, &local, &palette, width, height, density, atlas, list,
+                );
             } else if state.modal_kind != ModalKind::None {
                 self.build_modal(&state, &palette, width, height, density, atlas, list);
             } else {
@@ -836,11 +911,20 @@ impl UiController {
             }
         }
 
+        self.publish_translation_rows(match &state.library {
+            LibraryPayload::Workshop(_) => "workshop",
+            LibraryPayload::Mods(_) => "manage",
+            LibraryPayload::Textures(_) => "textures",
+            LibraryPayload::Downloads(_) => "downloads",
+            _ => "",
+        });
+
         // Floating Liquid Glass toast notification at bottom center.
         if self.toast_alpha > 0.02 && !self.last_toast_text.is_empty() {
             let max_w = (width - 48.0 * density).min(420.0 * density);
             let font_px = 12.5 * density;
-            let (tw, th) = measure_text_multiline(atlas, &self.last_toast_text, font_px, false, max_w, 2);
+            let (tw, th) =
+                measure_text_multiline(atlas, &self.last_toast_text, font_px, false, max_w, 2);
             let pad_x = 20.0 * density;
             let pad_y = 11.0 * density;
             let pw = (tw + pad_x * 2.0).min(max_w + pad_x * 2.0);
@@ -850,9 +934,23 @@ impl UiController {
             let py = height - ph - 28.0 * density + slide;
             let pill = Rect::new(px, py, pw, ph);
             if state.skin == Skin::Liquid {
-                list.glass(glass_spec(&state, &palette, pill, ph * 0.5, 2.0, 1.0, Rgba::TRANSPARENT, 0.0));
+                list.glass(glass_spec(
+                    &state,
+                    &palette,
+                    pill,
+                    ph * 0.5,
+                    2.0,
+                    1.0,
+                    Rgba::TRANSPARENT,
+                    0.0,
+                ));
             } else {
-                list.rect_rounded(pill, 11.0 * density, 2.0, Rgba::from_rgb_hex(0x243c2d, self.toast_alpha));
+                list.rect_rounded(
+                    pill,
+                    11.0 * density,
+                    2.0,
+                    Rgba::from_rgb_hex(0x243c2d, self.toast_alpha),
+                );
             }
             let text_col = if state.skin == Skin::Liquid {
                 palette.on_surface.with_alpha(self.toast_alpha)
@@ -904,9 +1002,19 @@ impl UiController {
             let rail_h = if liquid { 62.0 * dp } else { 66.0 * dp };
             let rail_pad_x = if liquid { 14.0 * dp } else { 0.0 };
             let rail_pad_b = if liquid { 12.0 * dp } else { 0.0 };
-            let rail = Rect::new(rail_pad_x, height - rail_h - rail_pad_b, width - rail_pad_x * 2.0, rail_h);
+            let rail = Rect::new(
+                rail_pad_x,
+                height - rail_h - rail_pad_b,
+                width - rail_pad_x * 2.0,
+                rail_h,
+            );
             self.draw_rail(state, palette, rail, true, dp, dt, list);
-            content_area = Rect::new(0.0, 0.0, width, rail.y - if liquid { 4.0 * dp } else { 0.0 });
+            content_area = Rect::new(
+                0.0,
+                0.0,
+                width,
+                rail.y - if liquid { 4.0 * dp } else { 0.0 },
+            );
         } else {
             let rail_w = if liquid { 74.0 * dp } else { 76.0 * dp };
             let pad = if liquid { 8.0 * dp } else { 0.0 };
@@ -917,8 +1025,22 @@ impl UiController {
         }
 
         // 2. Top Bar
-        let top_pad_x = if liquid { 12.0 * dp } else if portrait { 14.0 * dp } else { 20.0 * dp };
-        let top_pad_y = if liquid { if portrait { 10.0 * dp } else { 8.0 * dp } } else { 4.0 * dp };
+        let top_pad_x = if liquid {
+            12.0 * dp
+        } else if portrait {
+            14.0 * dp
+        } else {
+            20.0 * dp
+        };
+        let top_pad_y = if liquid {
+            if portrait {
+                10.0 * dp
+            } else {
+                8.0 * dp
+            }
+        } else {
+            4.0 * dp
+        };
         let top_row_h = if portrait { 48.0 * dp } else { 44.0 * dp };
         let top_y = content_area.y + top_pad_y;
         let cap_h = if portrait { 42.0 * dp } else { 40.0 * dp };
@@ -928,26 +1050,69 @@ impl UiController {
             let rw = measure_pill_w(atlas, &state.return_to_game_label, 12.5 * dp, true, dp);
             let rr = Rect::new(left_x, top_y + (top_row_h - cap_h) * 0.5, rw, cap_h);
             let (p_rtg, rrd) = self.push_hit_bounced(8, rr, "returnToGame", true);
-            draw_pill_button(state, palette, rrd, &state.return_to_game_label, Some(icon_id::ARROW_BACK), PillStyle::Primary, true, p_rtg, dp, atlas, list);
+            draw_pill_button(
+                state,
+                palette,
+                rrd,
+                &state.return_to_game_label,
+                Some(icon_id::ARROW_BACK),
+                PillStyle::Primary,
+                true,
+                p_rtg,
+                dp,
+                atlas,
+                list,
+            );
             left_x = rr.right() + 8.0 * dp;
         } else if state.can_go_back {
             let back_r = Rect::new(left_x, top_y + (top_row_h - cap_h) * 0.5, cap_h, cap_h);
             let (p_bk, bkd) = self.push_hit_bounced(9, back_r, "sys.back", true);
             if liquid {
-                list.glass(glass_spec(state, palette, bkd, bkd.h * 0.5, 2.0, 1.15, Rgba::TRANSPARENT, p_bk));
+                list.glass(glass_spec(
+                    state,
+                    palette,
+                    bkd,
+                    bkd.h * 0.5,
+                    2.0,
+                    1.15,
+                    Rgba::TRANSPARENT,
+                    p_bk,
+                ));
             }
-            list.icon(center_square(bkd, 18.0 * dp * self.bounce_scale(9)), icon_id::ARROW_BACK, palette.on_surface);
+            list.icon(
+                center_square(bkd, 18.0 * dp * self.bounce_scale(9)),
+                icon_id::ARROW_BACK,
+                palette.on_surface,
+            );
             left_x = back_r.right() + 6.0 * dp;
+        } else if state.screen_mode == ScreenMode::Workshop {
+            // The sibling Resources tab has a back button. Reserve its space on both tabs.
+            left_x += cap_h + 6.0 * dp;
         }
 
         // Title capsule (tactile tap bounce even on current screen)
         let title_font = if liquid { 15.0 * dp } else { 18.0 * dp };
-        let (title_tw, title_th) = measure_text_w(atlas, &state.page_title, title_font, true, 165.0 * dp);
+        let (title_tw, title_th) =
+            measure_text_w(atlas, &state.page_title, title_font, true, 165.0 * dp);
         let title_cap_w = (title_tw + 28.0 * dp).max(66.0 * dp);
-        let title_cap = Rect::new(left_x, top_y + (top_row_h - cap_h) * 0.5, title_cap_w, cap_h);
+        let title_cap = Rect::new(
+            left_x,
+            top_y + (top_row_h - cap_h) * 0.5,
+            title_cap_w,
+            cap_h,
+        );
         let (p_title, title_d) = self.push_hit_bounced(7, title_cap, "noop:bounce", true);
         if liquid {
-            list.glass(glass_spec(state, palette, title_d, title_d.h * 0.5, 2.0, 1.15, Rgba::TRANSPARENT, p_title));
+            list.glass(glass_spec(
+                state,
+                palette,
+                title_d,
+                title_d.h * 0.5,
+                2.0,
+                1.15,
+                Rgba::TRANSPARENT,
+                p_title,
+            ));
         }
         list.text(
             atlas,
@@ -974,39 +1139,80 @@ impl UiController {
             cap_h,
         );
         if liquid {
-            list.glass(glass_spec(state, palette, action_cap, cap_h * 0.5, 2.0, 1.15, Rgba::TRANSPARENT, 0.0));
+            list.glass(glass_spec(
+                state,
+                palette,
+                action_cap,
+                cap_h * 0.5,
+                2.0,
+                1.15,
+                Rgba::TRANSPARENT,
+                0.0,
+            ));
         }
         let mut ax = action_cap.x + 4.0 * dp;
         let info_r = Rect::new(ax, action_cap.y, action_btn_sz, cap_h);
         let (p_info, info_d) = self.push_hit_bounced(10, info_r, "home.help", true);
         if p_info > 0.0 || (self.bounce_scale(10) - 1.0).abs() > 0.01 {
-            list.rect_rounded(info_d.inset(3.0 * dp, 3.0 * dp), 18.0 * dp, 2.0, palette.on_surface.with_alpha(0.10));
+            list.rect_rounded(
+                info_d.inset(3.0 * dp, 3.0 * dp),
+                18.0 * dp,
+                2.0,
+                palette.on_surface.with_alpha(0.10),
+            );
         }
-        list.icon(center_square(info_d, 19.0 * dp * self.bounce_scale(10)), icon_id::INFO, palette.on_surface);
+        list.icon(
+            center_square(info_d, 19.0 * dp * self.bounce_scale(10)),
+            icon_id::INFO,
+            palette.on_surface,
+        );
         ax += action_btn_sz;
 
         if show_portrait_games {
             let game_r = Rect::new(ax, action_cap.y, action_btn_sz, cap_h);
             let (p_game, game_d) = self.push_hit_bounced(11, game_r, "nav:games_terraria", true);
             if p_game > 0.0 || (self.bounce_scale(11) - 1.0).abs() > 0.01 {
-                list.rect_rounded(game_d.inset(3.0 * dp, 3.0 * dp), 18.0 * dp, 2.0, palette.on_surface.with_alpha(0.10));
+                list.rect_rounded(
+                    game_d.inset(3.0 * dp, 3.0 * dp),
+                    18.0 * dp,
+                    2.0,
+                    palette.on_surface.with_alpha(0.10),
+                );
             }
-            list.icon(center_square(game_d, 18.0 * dp * self.bounce_scale(11)), icon_id::GAME, palette.on_surface);
+            list.icon(
+                center_square(game_d, 18.0 * dp * self.bounce_scale(11)),
+                icon_id::GAME,
+                palette.on_surface,
+            );
             ax += action_btn_sz;
         }
 
         let dl_r = Rect::new(ax, action_cap.y, action_btn_sz, cap_h);
         let (p_dl, dl_d) = self.push_hit_bounced(12, dl_r, "nav:downloads", true);
         if p_dl > 0.0 || (self.bounce_scale(12) - 1.0).abs() > 0.01 {
-            list.rect_rounded(dl_d.inset(3.0 * dp, 3.0 * dp), 18.0 * dp, 2.0, palette.on_surface.with_alpha(0.10));
+            list.rect_rounded(
+                dl_d.inset(3.0 * dp, 3.0 * dp),
+                18.0 * dp,
+                2.0,
+                palette.on_surface.with_alpha(0.10),
+            );
         }
-        list.icon(center_square(dl_d, 19.0 * dp * self.bounce_scale(12)), icon_id::DOWNLOAD, palette.on_surface);
+        list.icon(
+            center_square(dl_d, 19.0 * dp * self.bounce_scale(12)),
+            icon_id::DOWNLOAD,
+            palette.on_surface,
+        );
 
         // Optional primary Import capsule next to right action capsule (on Manage Mods / Textures)
         let mut center_right = action_cap.x - 10.0 * dp;
         if !state.top_import_label.is_empty() {
             let imp_w = measure_pill_w(atlas, &state.top_import_label, 12.5 * dp, true, dp);
-            let imp_r = Rect::new(action_cap.x - 8.0 * dp - imp_w, top_y + (top_row_h - cap_h) * 0.5, imp_w, cap_h);
+            let imp_r = Rect::new(
+                action_cap.x - 8.0 * dp - imp_w,
+                top_y + (top_row_h - cap_h) * 0.5,
+                imp_w,
+                cap_h,
+            );
             let (p_imp, imp_d) = self.push_hit_bounced(13, imp_r, "top.importMenu", !state.busy);
             draw_pill_button(
                 state,
@@ -1027,9 +1233,21 @@ impl UiController {
         // Top Segmented Tabs (Home uses local home_tab; Library pages pass state.top_tabs)
         let tabs: Vec<TopTabItem> = if is_home {
             vec![
-                TopTabItem { action: "tab:dashboard".into(), label: state.s_tab_dashboard.clone(), selected: self.home_tab == 0 },
-                TopTabItem { action: "tab:overview".into(), label: state.s_tab_overview.clone(), selected: self.home_tab == 1 },
-                TopTabItem { action: "home.news".into(), label: state.s_tab_news.clone(), selected: false },
+                TopTabItem {
+                    action: "tab:dashboard".into(),
+                    label: state.s_tab_dashboard.clone(),
+                    selected: self.home_tab == 0,
+                },
+                TopTabItem {
+                    action: "tab:overview".into(),
+                    label: state.s_tab_overview.clone(),
+                    selected: self.home_tab == 1,
+                },
+                TopTabItem {
+                    action: "home.news".into(),
+                    label: state.s_tab_news.clone(),
+                    selected: false,
+                },
             ]
         } else {
             state.top_tabs.clone()
@@ -1041,30 +1259,65 @@ impl UiController {
             let mut tab_ws: Vec<f32> = Vec::with_capacity(tabs.len());
             let mut total_tabs_w = 8.0 * dp;
             for t in &tabs {
-                let (tw, _) = measure_text_w(atlas, &t.label, tab_font, t.selected, 130.0 * dp);
-                let w = (tw + if portrait { 20.0 * dp } else { 28.0 * dp }).max(52.0 * dp);
+                // Selection changes the text weight, never the hit boxes. The translation
+                // control also changes its label as results arrive or the view is toggled.
+                let w = if t.action == "translation.view" {
+                    // Keep this slot stable while its label changes, but size it like the
+                    // neighboring tabs instead of reserving an oversized text area.
+                    84.0 * dp
+                } else {
+                    let tw = measure_text_w(atlas, &t.label, tab_font, true, 130.0 * dp).0;
+                    (tw + if portrait { 20.0 * dp } else { 28.0 * dp }).max(52.0 * dp)
+                };
                 tab_ws.push(w);
                 total_tabs_w += w;
             }
             let tabs_h = 40.0 * dp;
             let tabs_rect = if portrait {
                 let tw = total_tabs_w.min(content_area.w - top_pad_x * 2.0);
-                Rect::new(content_area.x + (content_area.w - tw) * 0.5, top_y + top_row_h + 4.0 * dp, tw, tabs_h)
+                Rect::new(
+                    content_area.x + (content_area.w - tw) * 0.5,
+                    top_y + top_row_h + 4.0 * dp,
+                    tw,
+                    tabs_h,
+                )
             } else {
                 let center_left = title_cap.right() + 10.0 * dp;
                 let avail = (center_right - center_left).max(0.0);
                 let tw = total_tabs_w.min(avail);
-                Rect::new(center_left + (avail - tw) * 0.5, top_y + (top_row_h - tabs_h) * 0.5, tw, tabs_h)
+                Rect::new(
+                    center_left + (avail - tw) * 0.5,
+                    top_y + (top_row_h - tabs_h) * 0.5,
+                    tw,
+                    tabs_h,
+                )
             };
 
             if tabs_rect.w > 48.0 * dp {
                 if liquid {
-                    list.glass(glass_spec(state, palette, tabs_rect, tabs_h * 0.5, 2.0, 1.15, Rgba::TRANSPARENT, 0.0));
+                    list.glass(glass_spec(
+                        state,
+                        palette,
+                        tabs_rect,
+                        tabs_h * 0.5,
+                        2.0,
+                        1.15,
+                        Rgba::TRANSPARENT,
+                        0.0,
+                    ));
                 } else {
-                    list.rect_bordered(tabs_rect, tabs_h * 0.5, 2.0, palette.selected, palette.outline, 1.0 * dp);
+                    list.rect_bordered(
+                        tabs_rect,
+                        tabs_h * 0.5,
+                        2.0,
+                        palette.selected,
+                        palette.outline,
+                        1.0 * dp,
+                    );
                 }
 
-                let scale = ((tabs_rect.w - 8.0 * dp) / (total_tabs_w - 8.0 * dp).max(1.0)).min(1.0);
+                let scale =
+                    ((tabs_rect.w - 8.0 * dp) / (total_tabs_w - 8.0 * dp).max(1.0)).min(1.0);
                 let mut tx = tabs_rect.x + 4.0 * dp;
                 let mut slot_rects: Vec<Rect> = Vec::with_capacity(tabs.len());
                 let mut selected_idx = 0usize;
@@ -1082,12 +1335,23 @@ impl UiController {
                     self.last_tab_sig = sig;
                     self.tab_lens.initialized = false;
                 }
-                self.tab_lens.step(slot_rects[selected_idx], dt, state.motion);
-                let lens_r = self.tab_lens.as_rect().scale_centered(self.tab_lens_bounce.scale);
-                let lens_active = self.tab_lens_bounce.is_bouncing() || self.pressed_hit_id.map_or(false, |id| (20..30).contains(&id));
+                self.tab_lens
+                    .step(slot_rects[selected_idx], dt, state.motion);
+                let lens_r = self
+                    .tab_lens
+                    .as_rect()
+                    .scale_centered(self.tab_lens_bounce.scale);
+                let lens_active = self.tab_lens_bounce.is_bouncing()
+                    || self
+                        .pressed_hit_id
+                        .map_or(false, |id| (20..30).contains(&id));
                 if liquid {
                     let tint = palette.primary.with_alpha(if lens_active {
-                        if state.dark { 0.28 } else { 0.18 }
+                        if state.dark {
+                            0.28
+                        } else {
+                            0.18
+                        }
                     } else if state.dark {
                         0.22
                     } else {
@@ -1108,16 +1372,34 @@ impl UiController {
                 }
 
                 for (i, t) in tabs.iter().enumerate() {
+                    if t.label.is_empty() {
+                        continue;
+                    }
                     let sr = slot_rects[i];
                     let tid = 20 + i as u32;
                     let (_, srd) = self.push_hit_bounced(tid, sr, t.action.as_str(), true);
                     let col = if t.selected {
-                        if liquid { palette.primary } else { palette.on_primary }
+                        if liquid {
+                            palette.primary
+                        } else {
+                            palette.on_primary
+                        }
                     } else {
                         palette.on_surface_variant
                     };
                     let (_, th) = measure_text_w(atlas, &t.label, tab_font, t.selected, sr.w);
-                    list.text(atlas, &t.label, srd.x, srd.y + (srd.h - th) * 0.5, tab_font, t.selected, srd.w, 1, 1, col);
+                    list.text(
+                        atlas,
+                        &t.label,
+                        srd.x,
+                        srd.y + (srd.h - th) * 0.5,
+                        tab_font,
+                        t.selected,
+                        srd.w,
+                        1,
+                        1,
+                        col,
+                    );
                 }
                 if portrait {
                     top_bar_bottom = tabs_rect.bottom() + 8.0 * dp;
@@ -1127,7 +1409,11 @@ impl UiController {
 
         // 3. Optional Bottom Launch Dock (Home only)
         let dock_h = if is_home {
-            if portrait { 64.0 * dp } else { 68.0 * dp }
+            if portrait {
+                64.0 * dp
+            } else {
+                68.0 * dp
+            }
         } else {
             0.0
         };
@@ -1141,8 +1427,18 @@ impl UiController {
         );
 
         // 4. Scrollable Main Body
-        let body_pad_x = if liquid { 14.0 * dp } else if portrait { 14.0 * dp } else { 20.0 * dp };
-        let body_bottom = if is_home { dock_rect.y - 10.0 * dp } else { content_area.bottom() - 6.0 * dp };
+        let body_pad_x = if liquid {
+            14.0 * dp
+        } else if portrait {
+            14.0 * dp
+        } else {
+            20.0 * dp
+        };
+        let body_bottom = if is_home {
+            dock_rect.y - 10.0 * dp
+        } else {
+            content_area.bottom() - 6.0 * dp
+        };
         let body_rect = Rect::new(
             content_area.x + body_pad_x,
             top_bar_bottom,
@@ -1151,12 +1447,19 @@ impl UiController {
         );
         self.scroll_viewport = body_rect;
 
-        list.push_scissor(Rect::new(content_area.x, body_rect.y - 2.0 * dp, content_area.w, body_rect.h + 4.0 * dp));
+        list.push_scissor(Rect::new(
+            content_area.x,
+            body_rect.y - 2.0 * dp,
+            content_area.w,
+            body_rect.h + 4.0 * dp,
+        ));
         self.hit_clip = Some(body_rect);
         let total_content_h = if is_home {
             self.build_home_body(state, palette, body_rect, portrait, dp, atlas, list)
         } else {
-            ui_library::build_library_body(self, state, palette, body_rect, portrait, dp, atlas, list)
+            ui_library::build_library_body(
+                self, state, palette, body_rect, portrait, dp, atlas, list,
+            )
         };
         self.hit_clip = None;
         list.pop_scissor();
@@ -1206,7 +1509,9 @@ impl UiController {
                 &state.s_storage_btn,
                 Some(icon_id::FOLDER),
                 palette.on_surface_variant,
-                palette.surface.with_alpha(if state.dark { 0.45 } else { 0.65 }),
+                palette
+                    .surface
+                    .with_alpha(if state.dark { 0.45 } else { 0.65 }),
                 palette.outline.with_alpha(0.55),
                 false,
                 30,
@@ -1225,7 +1530,9 @@ impl UiController {
                 &state.s_missing_runtime_btn,
                 None,
                 palette.on_surface,
-                palette.primary.with_alpha(if state.dark { 0.16 } else { 0.12 }),
+                palette
+                    .primary
+                    .with_alpha(if state.dark { 0.16 } else { 0.12 }),
                 palette.primary.with_alpha(0.48),
                 true,
                 31,
@@ -1377,12 +1684,31 @@ impl UiController {
         let total_h = 200.0 * dp;
         let mut y = (height - total_h) * 0.5;
 
-        let pct_col = if liquid && state.dark { Rgba::WHITE } else { palette.primary };
-        let (_, pct_h) = list.text(atlas, &pct_str, col_x, y, 60.0 * dp, true, col_w, 1, 1, pct_col);
+        let pct_col = if liquid && state.dark {
+            Rgba::WHITE
+        } else {
+            palette.primary
+        };
+        let (_, pct_h) = list.text(
+            atlas,
+            &pct_str,
+            col_x,
+            y,
+            60.0 * dp,
+            true,
+            col_w,
+            1,
+            1,
+            pct_col,
+        );
         y += pct_h.max(66.0 * dp) + 16.0 * dp;
 
         let bar_h = 10.0 * dp;
-        let bar_r = if state.skin == Skin::Tml { 2.0 * dp } else { bar_h * 0.5 };
+        let bar_r = if state.skin == Skin::Tml {
+            2.0 * dp
+        } else {
+            bar_h * 0.5
+        };
         let track_rect = Rect::new(col_x, y, col_w, bar_h);
         let track_col = if liquid {
             Rgba::from_rgb_hex(0x232a42, if state.dark { 0.85 } else { 0.22 })
@@ -1403,7 +1729,14 @@ impl UiController {
 
         if determinate {
             let frac = self.dl_anim_fraction.clamp(0.02, 1.0);
-            list.gradient3(Rect::new(col_x, y, col_w * frac, bar_h), bar_r, g0, g1, g2, 1.0);
+            list.gradient3(
+                Rect::new(col_x, y, col_w * frac, bar_h),
+                bar_r,
+                g0,
+                g1,
+                g2,
+                1.0,
+            );
         } else {
             let seg_w = col_w * 0.34;
             let sx = col_x - seg_w + (col_w + seg_w) * self.dl_indeterminate_phase;
@@ -1413,16 +1746,47 @@ impl UiController {
         }
         y += bar_h + 18.0 * dp;
 
-        let (_, st_h) = list.text(atlas, &state.s_dl_status, col_x, y, 14.0 * dp, true, col_w, 2, 1, palette.on_surface);
+        let (_, st_h) = list.text(
+            atlas,
+            &state.s_dl_status,
+            col_x,
+            y,
+            14.0 * dp,
+            true,
+            col_w,
+            2,
+            1,
+            palette.on_surface,
+        );
         y += st_h.max(19.0 * dp) + 4.0 * dp;
-        let (_, sub_h) = list.text(atlas, &state.s_dl_subtitle, col_x, y, 12.0 * dp, false, col_w, 1, 1, palette.on_surface_variant);
+        let (_, sub_h) = list.text(
+            atlas,
+            &state.s_dl_subtitle,
+            col_x,
+            y,
+            12.0 * dp,
+            false,
+            col_w,
+            1,
+            1,
+            palette.on_surface_variant,
+        );
         y += sub_h.max(16.0 * dp) + 18.0 * dp;
 
         let btn_w = 136.0 * dp;
         let btn_h = 38.0 * dp;
         let btn_rect = Rect::new((width - btn_w) * 0.5, y, btn_w, btn_h);
         let press = self.push_hit(901, btn_rect, "cancel", true);
-        list.glass(glass_spec(state, palette, btn_rect, btn_h * 0.5, 2.0, 0.65, Rgba::TRANSPARENT, press));
+        list.glass(glass_spec(
+            state,
+            palette,
+            btn_rect,
+            btn_h * 0.5,
+            2.0,
+            0.65,
+            Rgba::TRANSPARENT,
+            press,
+        ));
         list.text(
             atlas,
             &state.s_dl_cancel,
@@ -1452,20 +1816,35 @@ impl UiController {
         let liquid = state.skin == Skin::Liquid;
         let radius = if horizontal { rect.h * 0.5 } else { 30.0 * dp };
         let power = if horizontal { 2.0 } else { 4.0 };
-        list.glass(glass_spec(state, palette, rect, radius, power, 1.15, Rgba::TRANSPARENT, 0.0));
+        list.glass(glass_spec(
+            state,
+            palette,
+            rect,
+            radius,
+            power,
+            1.15,
+            Rgba::TRANSPARENT,
+            0.0,
+        ));
 
-        let inner = if horizontal { rect.inset(6.0 * dp, 4.0 * dp) } else { rect.inset(5.0 * dp, 8.0 * dp) };
+        let inner = if horizontal {
+            rect.inset(6.0 * dp, 4.0 * dp)
+        } else {
+            rect.inset(5.0 * dp, 8.0 * dp)
+        };
         if horizontal {
             let sw = inner.w / 6.0;
             for i in 0..6 {
-                self.rail_slot_rects[i] = Rect::new(inner.x + sw * (i as f32), inner.y, sw, inner.h);
+                self.rail_slot_rects[i] =
+                    Rect::new(inner.x + sw * (i as f32), inner.y, sw, inner.h);
             }
         } else {
             // Cap slot pitch on tall tablet rails and center the 6 slots vertically so icons stay cohesive.
             let sh = (inner.h / 6.0).min(88.0 * dp);
             let start_y = inner.y + (inner.h - sh * 6.0) * 0.5;
             for i in 0..6 {
-                self.rail_slot_rects[i] = Rect::new(inner.x, start_y + sh * (i as f32), inner.w, sh);
+                self.rail_slot_rects[i] =
+                    Rect::new(inner.x, start_y + sh * (i as f32), inner.w, sh);
             }
         }
 
@@ -1481,15 +1860,31 @@ impl UiController {
             // Keep the active vertical rail pill a crisp squircle instead of stretching tall on tablets.
             let max_lens_h = raw_target.w.max(48.0 * dp);
             let h = raw_target.h.min(max_lens_h);
-            Rect::new(raw_target.x, raw_target.y + (raw_target.h - h) * 0.5, raw_target.w, h)
+            Rect::new(
+                raw_target.x,
+                raw_target.y + (raw_target.h - h) * 0.5,
+                raw_target.w,
+                h,
+            )
         };
         self.rail_lens.step(target, dt, state.motion);
-        let lens = self.rail_lens.as_rect().scale_centered(self.rail_lens_bounce.scale);
-        let lens_r = if horizontal { lens.h * 0.5 } else { (22.0 * dp * self.rail_lens_bounce.scale).min(lens.h * 0.5) };
+        let lens = self
+            .rail_lens
+            .as_rect()
+            .scale_centered(self.rail_lens_bounce.scale);
+        let lens_r = if horizontal {
+            lens.h * 0.5
+        } else {
+            (22.0 * dp * self.rail_lens_bounce.scale).min(lens.h * 0.5)
+        };
         let rail_active = self.rail_dragging || self.rail_lens_bounce.is_bouncing();
         if liquid {
             let tint = palette.primary.with_alpha(if rail_active {
-                if state.dark { 0.28 } else { 0.18 }
+                if state.dark {
+                    0.28
+                } else {
+                    0.18
+                }
             } else if state.dark {
                 0.20
             } else {
@@ -1512,8 +1907,16 @@ impl UiController {
         let icon_sz = if liquid { 20.0 * dp } else { 21.0 * dp };
         for i in 0..6 {
             let sr = self.rail_slot_rects[i];
-            let ink = if i == shown_idx { palette.primary } else { palette.on_surface_variant };
-            let isz = if i == shown_idx { icon_sz * self.rail_lens_bounce.scale } else { icon_sz };
+            let ink = if i == shown_idx {
+                palette.primary
+            } else {
+                palette.on_surface_variant
+            };
+            let isz = if i == shown_idx {
+                icon_sz * self.rail_lens_bounce.scale
+            } else {
+                icon_sz
+            };
             list.icon(center_square(sr, isz), RAIL_ROUTES[i].1, ink);
         }
     }
@@ -1544,21 +1947,70 @@ impl UiController {
 
         let btn_w = 104.0 * dp;
         let btn_h = 34.0 * dp;
-        let btn_rect = Rect::new(rect.right() - 12.0 * dp - btn_w, rect.y + (rect.h - btn_h) * 0.5, btn_w, btn_h);
+        let btn_rect = Rect::new(
+            rect.right() - 12.0 * dp - btn_w,
+            rect.y + (rect.h - btn_h) * 0.5,
+            btn_w,
+            btn_h,
+        );
         let press = self.push_hit(hit_id, btn_rect, action, true);
-        let btn_fill = if highlighted_btn { palette.primary } else { palette.selected };
-        list.rect_rounded(btn_rect, if liquid { btn_h * 0.5 } else { 10.0 * dp }, 2.0, boost_col(btn_fill, press));
-        let btn_text_col = if highlighted_btn { palette.on_primary } else { palette.on_surface };
-        list.text(atlas, btn_label, btn_rect.x + 6.0 * dp, btn_rect.y + (btn_h - 14.5 * dp) * 0.5, 11.0 * dp, true, btn_w - 12.0 * dp, 1, 1, btn_text_col);
+        let btn_fill = if highlighted_btn {
+            palette.primary
+        } else {
+            palette.selected
+        };
+        list.rect_rounded(
+            btn_rect,
+            if liquid { btn_h * 0.5 } else { 10.0 * dp },
+            2.0,
+            boost_col(btn_fill, press),
+        );
+        let btn_text_col = if highlighted_btn {
+            palette.on_primary
+        } else {
+            palette.on_surface
+        };
+        list.text(
+            atlas,
+            btn_label,
+            btn_rect.x + 6.0 * dp,
+            btn_rect.y + (btn_h - 14.5 * dp) * 0.5,
+            11.0 * dp,
+            true,
+            btn_w - 12.0 * dp,
+            1,
+            1,
+            btn_text_col,
+        );
 
         let mut tx = rect.x + 14.0 * dp;
         if let Some(ico) = leading_icon {
-            list.icon(Rect::new(tx, rect.y + (rect.h - 18.0 * dp) * 0.5, 18.0 * dp, 18.0 * dp), ico, palette.on_surface);
+            list.icon(
+                Rect::new(
+                    tx,
+                    rect.y + (rect.h - 18.0 * dp) * 0.5,
+                    18.0 * dp,
+                    18.0 * dp,
+                ),
+                ico,
+                palette.on_surface,
+            );
             tx += 28.0 * dp;
         }
         let max_tw = (btn_rect.x - 10.0 * dp - tx).max(40.0 * dp);
         let (_, th) = measure_text_multiline(atlas, text, 11.5 * dp, false, max_tw, 2);
-        list.text(atlas, text, tx, rect.y + (rect.h - th) * 0.5, 11.5 * dp, false, max_tw, 2, 0, text_color);
+        list.text(
+            atlas,
+            text,
+            tx,
+            rect.y + (rect.h - th) * 0.5,
+            11.5 * dp,
+            false,
+            max_tw,
+            2,
+            0,
+            text_color,
+        );
 
         rect.bottom()
     }
@@ -1575,33 +2027,99 @@ impl UiController {
         list: &mut DrawList,
     ) {
         let liquid = state.skin == Skin::Liquid;
-        let radius = if liquid { 28.0 * dp } else if state.skin == Skin::Tml { 6.0 * dp } else { 16.0 * dp };
+        let radius = if liquid {
+            28.0 * dp
+        } else if state.skin == Skin::Tml {
+            6.0 * dp
+        } else {
+            16.0 * dp
+        };
         let power = if liquid { 4.0 } else { 2.0 };
-        list.glass(glass_spec(state, palette, rect, radius, power, 1.15, Rgba::TRANSPARENT, 0.0));
+        list.glass(glass_spec(
+            state,
+            palette,
+            rect,
+            radius,
+            power,
+            1.15,
+            Rgba::TRANSPARENT,
+            0.0,
+        ));
 
-        let scale = if compact { 1.0 } else { (rect.h / (270.0 * dp)).clamp(1.0, 1.32) };
+        let scale = if compact {
+            1.0
+        } else {
+            (rect.h / (270.0 * dp)).clamp(1.0, 1.32)
+        };
         let text_scale = 1.0 + (scale - 1.0) * 0.65;
         let h_pad = 14.0 * dp * text_scale;
         let header_h = (44.0 * dp * text_scale).min(rect.h * 0.25);
         let available = (rect.w - 2.0 * h_pad).max(1.0);
         let badge_px = 11.0 * dp * text_scale;
-        let (bw, bh) = measure_text_w(atlas, &state.s_ready_badge, badge_px, false, available * 0.48);
+        let (bw, bh) = measure_text_w(
+            atlas,
+            &state.s_ready_badge,
+            badge_px,
+            false,
+            available * 0.48,
+        );
         let tw = (available - bw - 8.0 * dp).max(1.0);
         let title_px = 15.0 * dp * text_scale;
         let (_, th) = measure_text_w(atlas, &state.s_setup_eyebrow, title_px, true, tw);
-        list.text(atlas, &state.s_setup_eyebrow, rect.x + h_pad, rect.y + (header_h - th) * 0.5,
-            title_px, true, tw, 1, 0, palette.on_surface);
-        list.text(atlas, &state.s_ready_badge, rect.right() - h_pad - bw, rect.y + (header_h - bh) * 0.5,
-            badge_px, false, bw.max(1.0), 1, 0, palette.on_surface_variant);
+        list.text(
+            atlas,
+            &state.s_setup_eyebrow,
+            rect.x + h_pad,
+            rect.y + (header_h - th) * 0.5,
+            title_px,
+            true,
+            tw,
+            1,
+            0,
+            palette.on_surface,
+        );
+        list.text(
+            atlas,
+            &state.s_ready_badge,
+            rect.right() - h_pad - bw,
+            rect.y + (header_h - bh) * 0.5,
+            badge_px,
+            false,
+            bw.max(1.0),
+            1,
+            0,
+            palette.on_surface_variant,
+        );
         let rows_top = rect.y + header_h;
-        list.rect_rounded(Rect::new(rect.x, rows_top, rect.w, dp), 0.0, 2.0, palette.outline);
+        list.rect_rounded(
+            Rect::new(rect.x, rows_top, rect.w, dp),
+            0.0,
+            2.0,
+            palette.outline,
+        );
         let row_h = (rect.bottom() - rows_top) / 3.0;
         let rows = [
-            (40u32, "nav:games_terraria", state.s_terraria_title.as_str(), state.s_terraria_caption.as_str(), state.terraria_ready),
-            (41u32, "nav:versions", state.s_tml_title.as_str(), state.s_tml_caption.as_str(), state.tml_ready),
+            (
+                40u32,
+                "nav:games_terraria",
+                state.s_terraria_title.as_str(),
+                state.s_terraria_caption.as_str(),
+                state.terraria_ready,
+            ),
+            (
+                41u32,
+                "nav:versions",
+                state.s_tml_title.as_str(),
+                state.s_tml_caption.as_str(),
+                state.tml_ready,
+            ),
             (
                 42u32,
-                if !state.runtime_ready && (state.net10_supported || state.net11_supported) { "runtime.openSetup" } else { "home.runtimeCheck" },
+                if !state.runtime_ready && (state.net10_supported || state.net11_supported) {
+                    "runtime.openSetup"
+                } else {
+                    "home.runtimeCheck"
+                },
                 state.s_runtime_title.as_str(),
                 state.s_runtime_caption.as_str(),
                 state.runtime_ready,
@@ -1617,22 +2135,74 @@ impl UiController {
             let b_scale = self.bounce_scale(hid);
             if press > 0.0 || (b_scale - 1.0).abs() > 0.006 {
                 let hl = rr.inset(6.0 * dp, 4.0 * dp).scale_centered(b_scale);
-                list.rect_rounded(hl, 16.0 * dp, 2.0, palette.on_surface.with_alpha(if press > 0.0 { 0.10 } else { 0.06 }));
+                list.rect_rounded(
+                    hl,
+                    16.0 * dp,
+                    2.0,
+                    palette
+                        .on_surface
+                        .with_alpha(if press > 0.0 { 0.10 } else { 0.06 }),
+                );
             }
-            let trail_r = Rect::new(rr.right() - h_pad - trail_sz, rr.y + (rr.h - trail_sz) * 0.5, trail_sz, trail_sz);
-            list.icon(trail_r, if ok { icon_id::CHECK } else { icon_id::CHEVRON }, if ok { Rgba::from_rgb_hex(0x86bc75, 1.0) } else { palette.primary });
+            let trail_r = Rect::new(
+                rr.right() - h_pad - trail_sz,
+                rr.y + (rr.h - trail_sz) * 0.5,
+                trail_sz,
+                trail_sz,
+            );
+            list.icon(
+                trail_r,
+                if ok { icon_id::CHECK } else { icon_id::CHEVRON },
+                if ok {
+                    Rgba::from_rgb_hex(0x86bc75, 1.0)
+                } else {
+                    palette.primary
+                },
+            );
 
             let tx = rr.x + h_pad;
             let tw = (trail_r.x - 10.0 * dp - tx).max(40.0 * dp);
             let (_, th) = measure_text_w(atlas, title, row_title_px, true, tw);
             let (_, ch) = measure_text_multiline(atlas, caption, row_cap_px, false, tw, 2);
             let ty = rr.y + (rr.h - (th + 2.0 * dp * text_scale + ch)) * 0.5;
-            list.text(atlas, title, tx, ty, row_title_px, true, tw, 1, 0, palette.on_surface);
-            list.text(atlas, caption, tx, ty + th + 2.0 * dp * text_scale, row_cap_px, false, tw, 2, 0, palette.on_surface_variant);
+            list.text(
+                atlas,
+                title,
+                tx,
+                ty,
+                row_title_px,
+                true,
+                tw,
+                1,
+                0,
+                palette.on_surface,
+            );
+            list.text(
+                atlas,
+                caption,
+                tx,
+                ty + th + 2.0 * dp * text_scale,
+                row_cap_px,
+                false,
+                tw,
+                2,
+                0,
+                palette.on_surface_variant,
+            );
 
             if idx < 2 {
-                let div = Rect::new(rect.x + h_pad, rr.bottom() - 0.5 * dp, rect.w - h_pad * 2.0, 1.0 * dp);
-                list.rect_rounded(div, 0.0, 2.0, palette.outline.with_alpha(if liquid { 0.28 } else { 0.85 }));
+                let div = Rect::new(
+                    rect.x + h_pad,
+                    rr.bottom() - 0.5 * dp,
+                    rect.w - h_pad * 2.0,
+                    1.0 * dp,
+                );
+                list.rect_rounded(
+                    div,
+                    0.0,
+                    2.0,
+                    palette.outline.with_alpha(if liquid { 0.28 } else { 0.85 }),
+                );
             }
         }
     }
@@ -1649,13 +2219,38 @@ impl UiController {
         list: &mut DrawList,
     ) {
         let liquid = state.skin == Skin::Liquid;
-        let scale = if compact { 1.0 } else { (rect.h / (270.0 * dp)).clamp(1.0, 1.32) };
+        let scale = if compact {
+            1.0
+        } else {
+            (rect.h / (270.0 * dp)).clamp(1.0, 1.32)
+        };
         let text_scale = 1.0 + (scale - 1.0) * 0.65;
-        let header_h = if compact { 32.0 * dp } else { (30.0 * dp * text_scale).min(38.0 * dp) };
+        let header_h = if compact {
+            32.0 * dp
+        } else {
+            (30.0 * dp * text_scale).min(38.0 * dp)
+        };
 
         let hdr_px = 15.0 * dp * text_scale;
-        let (_, hdr_th) = measure_text_w(atlas, &state.s_quick_tools_header, hdr_px, true, rect.w * 0.56);
-        list.text(atlas, &state.s_quick_tools_header, rect.x + 4.0 * dp, rect.y + (header_h - hdr_th) * 0.5, hdr_px, true, rect.w * 0.56, 1, 0, palette.on_surface);
+        let (_, hdr_th) = measure_text_w(
+            atlas,
+            &state.s_quick_tools_header,
+            hdr_px,
+            true,
+            rect.w * 0.56,
+        );
+        list.text(
+            atlas,
+            &state.s_quick_tools_header,
+            rect.x + 4.0 * dp,
+            rect.y + (header_h - hdr_th) * 0.5,
+            hdr_px,
+            true,
+            rect.w * 0.56,
+            1,
+            0,
+            palette.on_surface,
+        );
 
         let cust_px = 12.0 * dp * text_scale;
         let cust_ico_sz = 13.0 * dp * text_scale;
@@ -1667,10 +2262,39 @@ impl UiController {
         let cust_r = Rect::new(rect.right() - cust_w, rect.y, cust_w, header_h);
         let (p_cust, cust_d) = self.push_hit_bounced(50, cust_r, "home.customize", true);
         if liquid {
-            list.glass(glass_spec(state, palette, cust_d, cust_d.h * 0.5, 2.0, 0.65, Rgba::TRANSPARENT, p_cust));
+            list.glass(glass_spec(
+                state,
+                palette,
+                cust_d,
+                cust_d.h * 0.5,
+                2.0,
+                0.65,
+                Rgba::TRANSPARENT,
+                p_cust,
+            ));
         }
-        list.text(atlas, &state.s_customize_btn, cust_d.x + cust_pad_l, cust_d.y + (cust_d.h - ch) * 0.5, cust_px, false, cw + 4.0 * dp, 1, 0, palette.primary);
-        list.icon(Rect::new(cust_d.right() - cust_pad_r - cust_ico_sz, cust_d.y + (cust_d.h - cust_ico_sz) * 0.5, cust_ico_sz, cust_ico_sz), icon_id::SLIDERS, palette.primary);
+        list.text(
+            atlas,
+            &state.s_customize_btn,
+            cust_d.x + cust_pad_l,
+            cust_d.y + (cust_d.h - ch) * 0.5,
+            cust_px,
+            false,
+            cw + 4.0 * dp,
+            1,
+            0,
+            palette.primary,
+        );
+        list.icon(
+            Rect::new(
+                cust_d.right() - cust_pad_r - cust_ico_sz,
+                cust_d.y + (cust_d.h - cust_ico_sz) * 0.5,
+                cust_ico_sz,
+                cust_ico_sz,
+            ),
+            icon_id::SLIDERS,
+            palette.primary,
+        );
 
         let grid_top = rect.y + header_h + 6.0 * dp * text_scale;
         let gap = 8.0 * dp * text_scale;
@@ -1683,20 +2307,69 @@ impl UiController {
             let tool = &state.quick_tools[i];
             let col = (i % 2) as f32;
             let row = (i / 2) as f32;
-            let cr_raw = Rect::new(rect.x + col * (card_w + gap), grid_top + row * (card_h + gap), card_w, card_h);
-            let (press, cr) = self.push_hit_bounced(60 + i as u32, cr_raw, format!("nav:quick:{}", tool.id), true);
-            list.glass(glass_spec(state, palette, cr, radius, power, 0.65, Rgba::TRANSPARENT, press));
+            let cr_raw = Rect::new(
+                rect.x + col * (card_w + gap),
+                grid_top + row * (card_h + gap),
+                card_w,
+                card_h,
+            );
+            let (press, cr) = self.push_hit_bounced(
+                60 + i as u32,
+                cr_raw,
+                format!("nav:quick:{}", tool.id),
+                true,
+            );
+            list.glass(glass_spec(
+                state,
+                palette,
+                cr,
+                radius,
+                power,
+                0.65,
+                Rgba::TRANSPARENT,
+                press,
+            ));
 
-            let pad_x = if compact { 13.0 * dp } else { 15.0 * dp * scale };
-            let ico_sz = if compact { 19.0 * dp } else { (19.0 * dp * scale).min(28.0 * dp) };
+            let pad_x = if compact {
+                13.0 * dp
+            } else {
+                15.0 * dp * scale
+            };
+            let ico_sz = if compact {
+                19.0 * dp
+            } else {
+                (19.0 * dp * scale).min(28.0 * dp)
+            };
             if compact {
                 let ir = Rect::new(cr.x + pad_x, cr.y + (cr.h - ico_sz) * 0.5, ico_sz, ico_sz);
                 list.icon(ir, tool.icon, palette.primary);
                 let tx = ir.right() + 10.0 * dp;
                 let tw = (cr.right() - pad_x - tx).max(32.0 * dp);
                 let ty = cr.y + (cr.h - 34.0 * dp) * 0.5;
-                list.text(atlas, &tool.title, tx, ty, 12.5 * dp, true, tw, 1, 0, palette.on_surface);
-                list.text(atlas, &tool.subtitle, tx, ty + 18.0 * dp, 10.5 * dp, false, tw, 2, 0, palette.on_surface_variant);
+                list.text(
+                    atlas,
+                    &tool.title,
+                    tx,
+                    ty,
+                    12.5 * dp,
+                    true,
+                    tw,
+                    1,
+                    0,
+                    palette.on_surface,
+                );
+                list.text(
+                    atlas,
+                    &tool.subtitle,
+                    tx,
+                    ty + 18.0 * dp,
+                    10.5 * dp,
+                    false,
+                    tw,
+                    2,
+                    0,
+                    palette.on_surface_variant,
+                );
             } else {
                 let title_px = 13.0 * dp * text_scale;
                 let sub_px = 10.5 * dp * text_scale;
@@ -1710,8 +2383,30 @@ impl UiController {
                 let ir = Rect::new(cr.x + pad_x, ty, ico_sz, ico_sz);
                 list.icon(ir, tool.icon, palette.primary);
                 let title_y = ir.bottom() + gap1;
-                list.text(atlas, &tool.title, cr.x + pad_x, title_y, title_px, true, tw, 1, 0, palette.on_surface);
-                list.text(atlas, &tool.subtitle, cr.x + pad_x, title_y + th + gap2, sub_px, false, tw, 2, 0, palette.on_surface_variant);
+                list.text(
+                    atlas,
+                    &tool.title,
+                    cr.x + pad_x,
+                    title_y,
+                    title_px,
+                    true,
+                    tw,
+                    1,
+                    0,
+                    palette.on_surface,
+                );
+                list.text(
+                    atlas,
+                    &tool.subtitle,
+                    cr.x + pad_x,
+                    title_y + th + gap2,
+                    sub_px,
+                    false,
+                    tw,
+                    2,
+                    0,
+                    palette.on_surface_variant,
+                );
             }
         }
     }
@@ -1728,21 +2423,77 @@ impl UiController {
     ) -> f32 {
         let liquid = state.skin == Skin::Liquid;
         let radius = if liquid { 28.0 * dp } else { 16.0 * dp };
-        list.glass(glass_spec(state, palette, rect, radius, if liquid { 4.0 } else { 2.0 }, 1.15, Rgba::TRANSPARENT, 0.0));
+        list.glass(glass_spec(
+            state,
+            palette,
+            rect,
+            radius,
+            if liquid { 4.0 } else { 2.0 },
+            1.15,
+            Rgba::TRANSPARENT,
+            0.0,
+        ));
 
         let pad = 14.0 * dp;
-        list.text(atlas, &state.s_overview_title, rect.x + pad, rect.y + 12.0 * dp, 15.0 * dp, true, rect.w * 0.6, 1, 0, palette.on_surface);
-        list.text(atlas, &state.s_overview_version, rect.x + pad, rect.y + 33.0 * dp, 12.0 * dp, false, rect.w * 0.6, 1, 0, palette.on_surface_variant);
+        list.text(
+            atlas,
+            &state.s_overview_title,
+            rect.x + pad,
+            rect.y + 12.0 * dp,
+            15.0 * dp,
+            true,
+            rect.w * 0.6,
+            1,
+            0,
+            palette.on_surface,
+        );
+        list.text(
+            atlas,
+            &state.s_overview_version,
+            rect.x + pad,
+            rect.y + 33.0 * dp,
+            12.0 * dp,
+            false,
+            rect.w * 0.6,
+            1,
+            0,
+            palette.on_surface_variant,
+        );
 
         let (mw, mh) = measure_text_w(atlas, &state.s_manage_btn, 13.0 * dp, true, 120.0 * dp);
         let mg_w = mw + 30.0 * dp;
-        let mg_r = Rect::new(rect.right() - pad - mg_w, rect.y + 12.0 * dp, mg_w, 34.0 * dp);
+        let mg_r = Rect::new(
+            rect.right() - pad - mg_w,
+            rect.y + 12.0 * dp,
+            mg_w,
+            34.0 * dp,
+        );
         let (p_mg, mg_d) = self.push_hit_bounced(70, mg_r, "nav:games", true);
         if p_mg > 0.0 || (self.bounce_scale(70) - 1.0).abs() > 0.008 {
             list.rect_rounded(mg_d, 12.0 * dp, 2.0, palette.on_surface.with_alpha(0.08));
         }
-        list.text(atlas, &state.s_manage_btn, mg_d.x + 8.0 * dp, mg_d.y + (mg_d.h - mh) * 0.5, 13.0 * dp, true, mw + 4.0 * dp, 1, 0, palette.primary);
-        list.icon(Rect::new(mg_d.right() - 18.0 * dp, mg_d.y + (mg_d.h - 13.0 * dp) * 0.5, 13.0 * dp, 13.0 * dp), icon_id::CHEVRON, palette.primary);
+        list.text(
+            atlas,
+            &state.s_manage_btn,
+            mg_d.x + 8.0 * dp,
+            mg_d.y + (mg_d.h - mh) * 0.5,
+            13.0 * dp,
+            true,
+            mw + 4.0 * dp,
+            1,
+            0,
+            palette.primary,
+        );
+        list.icon(
+            Rect::new(
+                mg_d.right() - 18.0 * dp,
+                mg_d.y + (mg_d.h - 13.0 * dp) * 0.5,
+                13.0 * dp,
+                13.0 * dp,
+            ),
+            icon_id::CHEVRON,
+            palette.primary,
+        );
 
         let gap = 10.0 * dp;
         let card_top = rect.y + 62.0 * dp;
@@ -1751,24 +2502,82 @@ impl UiController {
         let mods_val = format!("{} / {}", state.enabled_mods_count, state.total_mods_count);
         let dl_val = format!("{}", state.active_downloads_count);
         let stats = [
-            (71u32, "nav:manage", Some(mods_val.as_str()), None, state.s_stat_mods_label.as_str()),
-            (72u32, "nav:controls", None, Some(icon_id::SLIDERS), state.s_stat_controls_label.as_str()),
-            (73u32, "nav:downloads", Some(dl_val.as_str()), None, state.s_stat_tasks_label.as_str()),
+            (
+                71u32,
+                "nav:manage",
+                Some(mods_val.as_str()),
+                None,
+                state.s_stat_mods_label.as_str(),
+            ),
+            (
+                72u32,
+                "nav:controls",
+                None,
+                Some(icon_id::SLIDERS),
+                state.s_stat_controls_label.as_str(),
+            ),
+            (
+                73u32,
+                "nav:downloads",
+                Some(dl_val.as_str()),
+                None,
+                state.s_stat_tasks_label.as_str(),
+            ),
         ];
 
         for (i, &(hid, act, val_txt, val_ico, label)) in stats.iter().enumerate() {
-            let sr_raw = Rect::new(rect.x + pad + (card_w + gap) * (i as f32), card_top, card_w, card_h);
+            let sr_raw = Rect::new(
+                rect.x + pad + (card_w + gap) * (i as f32),
+                card_top,
+                card_w,
+                card_h,
+            );
             let (press, sr) = self.push_hit_bounced(hid, sr_raw, act, true);
-            list.glass(glass_spec(state, palette, sr, 20.0 * dp, if liquid { 4.0 } else { 2.0 }, 0.65, Rgba::TRANSPARENT, press));
+            list.glass(glass_spec(
+                state,
+                palette,
+                sr,
+                20.0 * dp,
+                if liquid { 4.0 } else { 2.0 },
+                0.65,
+                Rgba::TRANSPARENT,
+                press,
+            ));
             let val_h = 26.0 * dp;
             let (_, lbl_h) = measure_text_w(atlas, label, 12.0 * dp, false, sr.w - 28.0 * dp);
             let stack_y = sr.y + (sr.h - (val_h + 10.0 * dp + lbl_h)) * 0.5;
             if let Some(txt) = val_txt {
-                list.text(atlas, txt, sr.x + 16.0 * dp, stack_y, 22.0 * dp, true, sr.w - 32.0 * dp, 1, 0, palette.on_surface);
+                list.text(
+                    atlas,
+                    txt,
+                    sr.x + 16.0 * dp,
+                    stack_y,
+                    22.0 * dp,
+                    true,
+                    sr.w - 32.0 * dp,
+                    1,
+                    0,
+                    palette.on_surface,
+                );
             } else if let Some(ico) = val_ico {
-                list.icon(Rect::new(sr.x + 16.0 * dp, stack_y + 2.0 * dp, 24.0 * dp, 24.0 * dp), ico, palette.primary);
+                list.icon(
+                    Rect::new(sr.x + 16.0 * dp, stack_y + 2.0 * dp, 24.0 * dp, 24.0 * dp),
+                    ico,
+                    palette.primary,
+                );
             }
-            list.text(atlas, label, sr.x + 16.0 * dp, stack_y + val_h + 10.0 * dp, 12.0 * dp, false, sr.w - 32.0 * dp, 1, 0, palette.on_surface_variant);
+            list.text(
+                atlas,
+                label,
+                sr.x + 16.0 * dp,
+                stack_y + val_h + 10.0 * dp,
+                12.0 * dp,
+                false,
+                sr.w - 32.0 * dp,
+                1,
+                0,
+                palette.on_surface_variant,
+            );
         }
 
         rect.bottom()
@@ -1786,29 +2595,91 @@ impl UiController {
         list: &mut DrawList,
     ) {
         let liquid = state.skin == Skin::Liquid;
-        let radius = if liquid { rect.h * 0.5 } else if state.skin == Skin::Tml { 6.0 * dp } else { 14.0 * dp };
-        list.glass(glass_spec(state, palette, rect, radius, 2.0, 1.15, Rgba::TRANSPARENT, 0.0));
+        let radius = if liquid {
+            rect.h * 0.5
+        } else if state.skin == Skin::Tml {
+            6.0 * dp
+        } else {
+            14.0 * dp
+        };
+        list.glass(glass_spec(
+            state,
+            palette,
+            rect,
+            radius,
+            2.0,
+            1.15,
+            Rgba::TRANSPARENT,
+            0.0,
+        ));
 
         let wide = !narrow && rect.w >= 760.0 * dp;
         let pad_x = if narrow { 14.0 * dp } else { 20.0 * dp };
-        let play_w = if narrow { 128.0 * dp } else if wide { 154.0 * dp } else { 140.0 * dp };
+        let play_w = if narrow {
+            128.0 * dp
+        } else if wide {
+            154.0 * dp
+        } else {
+            140.0 * dp
+        };
         let btn_h = 44.0 * dp;
         let btn_y = rect.y + (rect.h - btn_h) * 0.5;
 
         let play_r = Rect::new(rect.right() - pad_x - play_w, btn_y, play_w, btn_h);
         let play_enabled = state.can_prepare_assets || !state.launch_blocked;
-        let play_act = if state.game_ready { "launch" } else { "guidedSetup" };
+        let play_act = if state.game_ready {
+            "launch"
+        } else {
+            "guidedSetup"
+        };
         let (p_play, play_d) = self.push_hit_bounced(80, play_r, play_act, play_enabled);
-        let play_fill = palette.primary.with_alpha(if play_enabled { 1.0 } else { 0.45 });
+        let play_fill = palette
+            .primary
+            .with_alpha(if play_enabled { 1.0 } else { 0.45 });
         if liquid {
-            list.glass(glass_spec(state, palette, play_d, play_d.h * 0.5, 2.0, 0.65, play_fill.with_alpha(if play_enabled { 0.88 } else { 0.38 }), p_play));
+            list.glass(glass_spec(
+                state,
+                palette,
+                play_d,
+                play_d.h * 0.5,
+                2.0,
+                0.65,
+                play_fill.with_alpha(if play_enabled { 0.88 } else { 0.38 }),
+                p_play,
+            ));
         } else {
             list.rect_rounded(play_d, 12.0 * dp, 2.0, play_fill);
         }
-        let (ptw, pth) = measure_text_w(atlas, &state.s_dock_play_label, 13.5 * dp, true, play_w - 36.0 * dp);
+        let (ptw, pth) = measure_text_w(
+            atlas,
+            &state.s_dock_play_label,
+            13.5 * dp,
+            true,
+            play_w - 36.0 * dp,
+        );
         let cx = play_d.x + (play_d.w - (15.0 * dp + 6.0 * dp + ptw)) * 0.5;
-        list.icon(Rect::new(cx, play_d.y + (play_d.h - 15.0 * dp) * 0.5, 15.0 * dp, 15.0 * dp), icon_id::PLAY, palette.on_primary);
-        list.text(atlas, &state.s_dock_play_label, cx + 21.0 * dp, play_d.y + (play_d.h - pth) * 0.5, 13.5 * dp, true, play_w - 32.0 * dp, 1, 0, palette.on_primary);
+        list.icon(
+            Rect::new(
+                cx,
+                play_d.y + (play_d.h - 15.0 * dp) * 0.5,
+                15.0 * dp,
+                15.0 * dp,
+            ),
+            icon_id::PLAY,
+            palette.on_primary,
+        );
+        list.text(
+            atlas,
+            &state.s_dock_play_label,
+            cx + 21.0 * dp,
+            play_d.y + (play_d.h - pth) * 0.5,
+            13.5 * dp,
+            true,
+            play_w - 32.0 * dp,
+            1,
+            0,
+            palette.on_primary,
+        );
 
         let inst_w = if narrow {
             (play_r.x - 10.0 * dp - (rect.x + pad_x)).max(90.0 * dp)
@@ -1819,50 +2690,190 @@ impl UiController {
         };
         let inst_r = Rect::new(play_r.x - 10.0 * dp - inst_w, btn_y, inst_w, btn_h);
         let (p_inst, inst_d) = self.push_hit_bounced(81, inst_r, "nav:instances", true);
-        list.glass(glass_spec(state, palette, inst_d, if liquid { inst_d.h * 0.5 } else { 12.0 * dp }, 2.0, 0.65, palette.on_surface.with_alpha(if state.dark { 0.06 } else { 0.04 }), p_inst));
+        list.glass(glass_spec(
+            state,
+            palette,
+            inst_d,
+            if liquid { inst_d.h * 0.5 } else { 12.0 * dp },
+            2.0,
+            0.65,
+            palette
+                .on_surface
+                .with_alpha(if state.dark { 0.06 } else { 0.04 }),
+            p_inst,
+        ));
         let mut ix = inst_d.x + 12.0 * dp;
         if !narrow {
-            list.icon(Rect::new(ix, inst_d.y + (inst_d.h - 26.0 * dp) * 0.5, 26.0 * dp, 26.0 * dp), icon_id::TML_LOGO, Rgba::WHITE);
+            list.icon(
+                Rect::new(
+                    ix,
+                    inst_d.y + (inst_d.h - 26.0 * dp) * 0.5,
+                    26.0 * dp,
+                    26.0 * dp,
+                ),
+                icon_id::TML_LOGO,
+                Rgba::WHITE,
+            );
             ix += 32.0 * dp;
         }
         let chev_x = inst_d.right() - 22.0 * dp;
-        list.icon(Rect::new(chev_x, inst_d.y + (inst_d.h - 13.0 * dp) * 0.5, 13.0 * dp, 13.0 * dp), icon_id::CHEVRON, palette.primary);
+        list.icon(
+            Rect::new(
+                chev_x,
+                inst_d.y + (inst_d.h - 13.0 * dp) * 0.5,
+                13.0 * dp,
+                13.0 * dp,
+            ),
+            icon_id::CHEVRON,
+            palette.primary,
+        );
         let itw = (chev_x - 6.0 * dp - ix).max(30.0 * dp);
         if narrow {
-            list.text(atlas, &state.s_dock_instance_name, ix, inst_d.y + (inst_d.h - 16.0 * dp) * 0.5, 12.5 * dp, true, itw, 1, 0, palette.on_surface);
+            list.text(
+                atlas,
+                &state.s_dock_instance_name,
+                ix,
+                inst_d.y + (inst_d.h - 16.0 * dp) * 0.5,
+                12.5 * dp,
+                true,
+                itw,
+                1,
+                0,
+                palette.on_surface,
+            );
         } else {
-            list.text(atlas, &state.s_dock_tml_version, ix, inst_d.y + 6.0 * dp, 10.0 * dp, false, itw, 1, 0, palette.on_surface_variant);
-            list.text(atlas, &state.s_dock_instance_name, ix, inst_d.y + 21.0 * dp, 12.0 * dp, true, itw, 1, 0, palette.on_surface);
+            list.text(
+                atlas,
+                &state.s_dock_tml_version,
+                ix,
+                inst_d.y + 6.0 * dp,
+                10.0 * dp,
+                false,
+                itw,
+                1,
+                0,
+                palette.on_surface_variant,
+            );
+            list.text(
+                atlas,
+                &state.s_dock_instance_name,
+                ix,
+                inst_d.y + 21.0 * dp,
+                12.0 * dp,
+                true,
+                itw,
+                1,
+                0,
+                palette.on_surface,
+            );
         }
 
         if !narrow {
-            let log_r = Rect::new(inst_r.x - 10.0 * dp - 40.0 * dp, btn_y + 2.0 * dp, 40.0 * dp, 40.0 * dp);
+            let log_r = Rect::new(
+                inst_r.x - 10.0 * dp - 40.0 * dp,
+                btn_y + 2.0 * dp,
+                40.0 * dp,
+                40.0 * dp,
+            );
             let (p_log, log_d) = self.push_hit_bounced(82, log_r, "nav:logs", true);
             if p_log > 0.0 || (self.bounce_scale(82) - 1.0).abs() > 0.008 {
-                list.rect_rounded(log_d, log_d.h * 0.5, 2.0, palette.on_surface.with_alpha(0.10));
+                list.rect_rounded(
+                    log_d,
+                    log_d.h * 0.5,
+                    2.0,
+                    palette.on_surface.with_alpha(0.10),
+                );
             }
-            list.icon(center_square(log_d, 14.0 * dp * self.bounce_scale(82)), icon_id::FILE, palette.primary);
+            list.icon(
+                center_square(log_d, 14.0 * dp * self.bounce_scale(82)),
+                icon_id::FILE,
+                palette.primary,
+            );
 
             let res_max_w = (log_r.x - 12.0 * dp - (rect.x + pad_x)).max(110.0 * dp);
             let badge_sz = 34.0 * dp;
             let max_text_avail = (res_max_w - badge_sz - 36.0 * dp).max(40.0 * dp);
-            let (t1_w, t1_h) = measure_text_w(atlas, &state.s_dock_terraria_title, 13.0 * dp, true, max_text_avail);
-            let (t2_w, t2_h) = measure_text_w(atlas, &state.s_dock_terraria_sub, 10.0 * dp, false, max_text_avail);
+            let (t1_w, t1_h) = measure_text_w(
+                atlas,
+                &state.s_dock_terraria_title,
+                13.0 * dp,
+                true,
+                max_text_avail,
+            );
+            let (t2_w, t2_h) = measure_text_w(
+                atlas,
+                &state.s_dock_terraria_sub,
+                10.0 * dp,
+                false,
+                max_text_avail,
+            );
             let tight_w = badge_sz + 8.0 * dp + t1_w.max(t2_w) + 12.0 * dp + 13.0 * dp + 8.0 * dp;
-            let res_r = Rect::new(rect.x + pad_x, btn_y, tight_w.clamp(110.0 * dp, res_max_w.min(300.0 * dp)), btn_h);
+            let res_r = Rect::new(
+                rect.x + pad_x,
+                btn_y,
+                tight_w.clamp(110.0 * dp, res_max_w.min(300.0 * dp)),
+                btn_h,
+            );
             let (p_res, res_d) = self.push_hit_bounced(83, res_r, "nav:games_terraria", true);
             if p_res > 0.0 || (self.bounce_scale(83) - 1.0).abs() > 0.008 {
                 list.rect_rounded(res_d, 18.0 * dp, 2.0, palette.on_surface.with_alpha(0.08));
             }
-            let badge_r = Rect::new(res_d.x, res_d.y + (res_d.h - badge_sz) * 0.5, badge_sz, badge_sz);
-            list.rect_bordered(badge_r, badge_sz * 0.5, 2.0, palette.selected, palette.outline, 1.0 * dp);
-            list.icon(center_square(badge_r, 24.0 * dp), icon_id::TERRARIA_LOGO, Rgba::WHITE);
+            let badge_r = Rect::new(
+                res_d.x,
+                res_d.y + (res_d.h - badge_sz) * 0.5,
+                badge_sz,
+                badge_sz,
+            );
+            list.rect_bordered(
+                badge_r,
+                badge_sz * 0.5,
+                2.0,
+                palette.selected,
+                palette.outline,
+                1.0 * dp,
+            );
+            list.icon(
+                center_square(badge_r, 24.0 * dp),
+                icon_id::TERRARIA_LOGO,
+                Rgba::WHITE,
+            );
             let rtx = badge_r.right() + 8.0 * dp;
             let rtw = (res_d.right() - 24.0 * dp - rtx).max(40.0 * dp);
             let stack_y = res_d.y + (res_d.h - (t1_h + 2.0 * dp + t2_h)) * 0.5;
-            list.text(atlas, &state.s_dock_terraria_title, rtx, stack_y, 13.0 * dp, true, rtw, 1, 0, palette.on_surface);
-            list.text(atlas, &state.s_dock_terraria_sub, rtx, stack_y + t1_h + 2.0 * dp, 10.0 * dp, false, rtw, 1, 0, palette.on_surface_variant);
-            list.icon(Rect::new(res_d.right() - 18.0 * dp, res_d.y + (res_d.h - 13.0 * dp) * 0.5, 13.0 * dp, 13.0 * dp), icon_id::CHEVRON, palette.primary);
+            list.text(
+                atlas,
+                &state.s_dock_terraria_title,
+                rtx,
+                stack_y,
+                13.0 * dp,
+                true,
+                rtw,
+                1,
+                0,
+                palette.on_surface,
+            );
+            list.text(
+                atlas,
+                &state.s_dock_terraria_sub,
+                rtx,
+                stack_y + t1_h + 2.0 * dp,
+                10.0 * dp,
+                false,
+                rtw,
+                1,
+                0,
+                palette.on_surface_variant,
+            );
+            list.icon(
+                Rect::new(
+                    res_d.right() - 18.0 * dp,
+                    res_d.y + (res_d.h - 13.0 * dp) * 0.5,
+                    13.0 * dp,
+                    13.0 * dp,
+                ),
+                icon_id::CHEVRON,
+                palette.primary,
+            );
         }
     }
 
@@ -1891,8 +2902,14 @@ impl UiController {
         let pad = 22.0 * dp;
         let inner_w = card_w - pad * 2.0;
         let (_, body_h) = measure_text_multiline(atlas, &modal.body, 13.0 * dp, false, inner_w, 16);
-        let card_h = (pad * 2.0 + 32.0 * dp + body_h.min(height * 0.54) + 20.0 * dp + 42.0 * dp).min(height - 32.0 * dp);
-        let card = Rect::new((width - card_w) * 0.5, (height - card_h) * 0.5, card_w, card_h);
+        let card_h = (pad * 2.0 + 32.0 * dp + body_h.min(height * 0.54) + 20.0 * dp + 42.0 * dp)
+            .min(height - 32.0 * dp);
+        let card = Rect::new(
+            (width - card_w) * 0.5,
+            (height - card_h) * 0.5,
+            card_w,
+            card_h,
+        );
 
         self.push_hit(601, card, "", true);
         list.glass(glass_spec(
@@ -1902,17 +2919,41 @@ impl UiController {
             if liquid { 28.0 * dp } else { 18.0 * dp },
             if liquid { 4.0 } else { 2.0 },
             1.0,
-            palette.surface.with_alpha(if state.dark { 0.68 } else { 0.82 }),
+            palette
+                .surface
+                .with_alpha(if state.dark { 0.68 } else { 0.82 }),
             0.0,
         ));
 
         let mut y = card.y + pad;
-        list.text(atlas, &modal.title, card.x + pad, y, 17.5 * dp, true, inner_w, 2, 0, palette.on_surface);
+        list.text(
+            atlas,
+            &modal.title,
+            card.x + pad,
+            y,
+            17.5 * dp,
+            true,
+            inner_w,
+            2,
+            0,
+            palette.on_surface,
+        );
         y += 32.0 * dp;
 
         let body_max_h = (card.bottom() - pad - 54.0 * dp - y).max(28.0 * dp);
         list.push_scissor(Rect::new(card.x + pad, y, inner_w, body_max_h));
-        list.text(atlas, &modal.body, card.x + pad, y, 13.0 * dp, false, inner_w, 16, 0, palette.on_surface_variant);
+        list.text(
+            atlas,
+            &modal.body,
+            card.x + pad,
+            y,
+            13.0 * dp,
+            false,
+            inner_w,
+            16,
+            0,
+            palette.on_surface_variant,
+        );
         list.pop_scissor();
 
         let btn_h = 38.0 * dp;
@@ -1923,8 +2964,24 @@ impl UiController {
         bx -= cw;
         let cr = Rect::new(bx, btn_y, cw, btn_h);
         let p = self.push_hit(610, cr, "local.confirm.accept", true);
-        let style = if modal.destructive { PillStyle::Destructive } else { PillStyle::Primary };
-        draw_pill_button(state, palette, cr, &modal.confirm_label, None, style, true, p, dp, atlas, list);
+        let style = if modal.destructive {
+            PillStyle::Destructive
+        } else {
+            PillStyle::Primary
+        };
+        draw_pill_button(
+            state,
+            palette,
+            cr,
+            &modal.confirm_label,
+            None,
+            style,
+            true,
+            p,
+            dp,
+            atlas,
+            list,
+        );
 
         if !modal.cancel_label.is_empty() {
             bx -= 8.0 * dp;
@@ -1932,7 +2989,19 @@ impl UiController {
             bx -= xw;
             let xr = Rect::new(bx, btn_y, xw, btn_h);
             let p = self.push_hit(611, xr, "local.confirm.dismiss", true);
-            draw_pill_button(state, palette, xr, &modal.cancel_label, None, PillStyle::Normal, true, p, dp, atlas, list);
+            draw_pill_button(
+                state,
+                palette,
+                xr,
+                &modal.cancel_label,
+                None,
+                PillStyle::Normal,
+                true,
+                p,
+                dp,
+                atlas,
+                list,
+            );
         }
     }
 
@@ -1956,7 +3025,11 @@ impl UiController {
         self.push_hit(500, full, "modal.dismiss", true);
 
         let liquid = state.skin == Skin::Liquid;
-        let max_cw = if state.modal_kind == ModalKind::CrashReport { 540.0 * dp } else { 430.0 * dp };
+        let max_cw = if state.modal_kind == ModalKind::CrashReport {
+            540.0 * dp
+        } else {
+            430.0 * dp
+        };
         let card_w = (width - 40.0 * dp).min(max_cw);
 
         if state.modal_kind == ModalKind::DotnetSetup {
@@ -1966,9 +3039,17 @@ impl UiController {
 
         let pad = 22.0 * dp;
         let inner_w = card_w - pad * 2.0;
-        let (_, body_h) = measure_text_multiline(atlas, &state.s_modal_body, 13.0 * dp, false, inner_w, 16);
-        let card_h = (pad * 2.0 + 30.0 * dp + 12.0 * dp + body_h.min(height * 0.55) + 20.0 * dp + 42.0 * dp).min(height - 32.0 * dp);
-        let card = Rect::new((width - card_w) * 0.5, (height - card_h) * 0.5, card_w, card_h);
+        let (_, body_h) =
+            measure_text_multiline(atlas, &state.s_modal_body, 13.0 * dp, false, inner_w, 16);
+        let card_h =
+            (pad * 2.0 + 30.0 * dp + 12.0 * dp + body_h.min(height * 0.55) + 20.0 * dp + 42.0 * dp)
+                .min(height - 32.0 * dp);
+        let card = Rect::new(
+            (width - card_w) * 0.5,
+            (height - card_h) * 0.5,
+            card_w,
+            card_h,
+        );
 
         self.push_hit(501, card, "", true);
         list.glass(glass_spec(
@@ -1978,17 +3059,41 @@ impl UiController {
             if liquid { 28.0 * dp } else { 18.0 * dp },
             if liquid { 4.0 } else { 2.0 },
             1.0,
-            palette.surface.with_alpha(if state.dark { 0.65 } else { 0.78 }),
+            palette
+                .surface
+                .with_alpha(if state.dark { 0.65 } else { 0.78 }),
             0.0,
         ));
 
         let mut y = card.y + pad;
-        list.text(atlas, &state.s_modal_title, card.x + pad, y, 18.0 * dp, true, inner_w, 2, 0, palette.on_surface);
+        list.text(
+            atlas,
+            &state.s_modal_title,
+            card.x + pad,
+            y,
+            18.0 * dp,
+            true,
+            inner_w,
+            2,
+            0,
+            palette.on_surface,
+        );
         y += 32.0 * dp;
 
         let body_max_h = (card.bottom() - pad - 54.0 * dp - y).max(32.0 * dp);
         list.push_scissor(Rect::new(card.x + pad, y, inner_w, body_max_h));
-        list.text(atlas, &state.s_modal_body, card.x + pad, y, 13.0 * dp, false, inner_w, 16, 0, palette.on_surface_variant);
+        list.text(
+            atlas,
+            &state.s_modal_body,
+            card.x + pad,
+            y,
+            13.0 * dp,
+            false,
+            inner_w,
+            16,
+            0,
+            palette.on_surface_variant,
+        );
         list.pop_scissor();
 
         let btn_h = 38.0 * dp;
@@ -1996,11 +3101,24 @@ impl UiController {
         let mut bx = card.right() - pad;
 
         if !state.s_modal_btn_primary.is_empty() {
-            let bw = measure_pill_w(atlas, &state.s_modal_btn_primary, 13.0 * dp, false, dp).max(84.0 * dp);
+            let bw = measure_pill_w(atlas, &state.s_modal_btn_primary, 13.0 * dp, false, dp)
+                .max(84.0 * dp);
             bx -= bw;
             let r = Rect::new(bx, btn_y, bw, btn_h);
             let p = self.push_hit(510, r, "modal.primary", true);
-            draw_pill_button(state, palette, r, &state.s_modal_btn_primary, None, PillStyle::Primary, true, p, dp, atlas, list);
+            draw_pill_button(
+                state,
+                palette,
+                r,
+                &state.s_modal_btn_primary,
+                None,
+                PillStyle::Primary,
+                true,
+                p,
+                dp,
+                atlas,
+                list,
+            );
             bx -= 8.0 * dp;
         }
         if !state.s_modal_btn_secondary.is_empty() {
@@ -2008,7 +3126,19 @@ impl UiController {
             bx -= bw;
             let r = Rect::new(bx, btn_y, bw, btn_h);
             let p = self.push_hit(511, r, "modal.secondary", true);
-            draw_pill_button(state, palette, r, &state.s_modal_btn_secondary, None, PillStyle::Normal, true, p, dp, atlas, list);
+            draw_pill_button(
+                state,
+                palette,
+                r,
+                &state.s_modal_btn_secondary,
+                None,
+                PillStyle::Normal,
+                true,
+                p,
+                dp,
+                atlas,
+                list,
+            );
             bx -= 8.0 * dp;
         }
         if !state.s_modal_btn_cancel.is_empty() {
@@ -2016,7 +3146,19 @@ impl UiController {
             bx -= bw;
             let r = Rect::new(bx, btn_y, bw, btn_h);
             let p = self.push_hit(512, r, "modal.dismiss", true);
-            draw_pill_button(state, palette, r, &state.s_modal_btn_cancel, None, PillStyle::Normal, true, p, dp, atlas, list);
+            draw_pill_button(
+                state,
+                palette,
+                r,
+                &state.s_modal_btn_cancel,
+                None,
+                PillStyle::Normal,
+                true,
+                p,
+                dp,
+                atlas,
+                list,
+            );
         }
     }
 
@@ -2038,80 +3180,275 @@ impl UiController {
 
         let mut choices: Vec<(u8, &str, &str, bool, bool, &str)> = Vec::new();
         if state.net10_supported {
-            choices.push((10, ".NET 10 (10.0.4)", "~21 MB", state.net10_installed, true, &state.s_net10_desc));
+            choices.push((
+                10,
+                ".NET 10 (10.0.4)",
+                "~21 MB",
+                state.net10_installed,
+                true,
+                &state.s_net10_desc,
+            ));
         }
         if state.net11_supported {
-            choices.push((11, ".NET 11 (11.0.0)", "~38 MB", state.net11_installed, false, &state.s_net11_desc));
+            choices.push((
+                11,
+                ".NET 11 (11.0.0)",
+                "~38 MB",
+                state.net11_installed,
+                false,
+                &state.s_net11_desc,
+            ));
         }
 
         let has_err = !state.s_net_error.is_empty();
         let choice_h = 74.0 * dp;
-        let card_h = (pad * 2.0 + 28.0 * dp + 44.0 * dp + (choices.len() as f32) * (choice_h + 10.0 * dp) + if has_err { 28.0 * dp } else { 0.0 } + 52.0 * dp).min(height - 24.0 * dp);
-        let card = Rect::new((width - card_w) * 0.5, (height - card_h) * 0.5, card_w, card_h);
+        let card_h = (pad * 2.0
+            + 28.0 * dp
+            + 44.0 * dp
+            + (choices.len() as f32) * (choice_h + 10.0 * dp)
+            + if has_err { 28.0 * dp } else { 0.0 }
+            + 52.0 * dp)
+            .min(height - 24.0 * dp);
+        let card = Rect::new(
+            (width - card_w) * 0.5,
+            (height - card_h) * 0.5,
+            card_w,
+            card_h,
+        );
         self.push_hit(501, card, "", true);
-        list.glass(glass_spec(state, palette, card, if liquid { 28.0 * dp } else { 18.0 * dp }, if liquid { 4.0 } else { 2.0 }, 1.0, palette.surface.with_alpha(if state.dark { 0.68 } else { 0.82 }), 0.0));
+        list.glass(glass_spec(
+            state,
+            palette,
+            card,
+            if liquid { 28.0 * dp } else { 18.0 * dp },
+            if liquid { 4.0 } else { 2.0 },
+            1.0,
+            palette
+                .surface
+                .with_alpha(if state.dark { 0.68 } else { 0.82 }),
+            0.0,
+        ));
 
         let mut y = card.y + pad;
-        list.text(atlas, &state.s_net_modal_title, card.x + pad, y, 18.0 * dp, true, inner_w, 1, 0, palette.on_surface);
+        list.text(
+            atlas,
+            &state.s_net_modal_title,
+            card.x + pad,
+            y,
+            18.0 * dp,
+            true,
+            inner_w,
+            1,
+            0,
+            palette.on_surface,
+        );
         y += 28.0 * dp;
-        list.text(atlas, &state.s_net_modal_intro, card.x + pad, y, 12.5 * dp, false, inner_w, 3, 0, palette.on_surface_variant);
+        list.text(
+            atlas,
+            &state.s_net_modal_intro,
+            card.x + pad,
+            y,
+            12.5 * dp,
+            false,
+            inner_w,
+            3,
+            0,
+            palette.on_surface_variant,
+        );
         y += 42.0 * dp;
 
-        for (i, &(major, title, size_lbl, installed, recommended, desc)) in choices.iter().enumerate() {
+        for (i, &(major, title, size_lbl, installed, recommended, desc)) in
+            choices.iter().enumerate()
+        {
             let selected = self.selected_dotnet_major == major;
             let r = Rect::new(card.x + pad, y, inner_w, choice_h);
-            self.push_hit(520 + i as u32, r, if major == 11 { "net.select:11" } else { "net.select:10" }, !state.busy);
+            self.push_hit(
+                520 + i as u32,
+                r,
+                if major == 11 {
+                    "net.select:11"
+                } else {
+                    "net.select:10"
+                },
+                !state.busy,
+            );
 
-            let fill = if selected { palette.primary.with_alpha(if state.dark { 0.22 } else { 0.13 }) } else { palette.on_surface.with_alpha(if state.dark { 0.06 } else { 0.04 }) };
-            let stroke = if selected { palette.primary.with_alpha(0.65) } else { palette.outline.with_alpha(0.65) };
-            list.rect_bordered(r, if liquid { 16.0 * dp } else { 12.0 * dp }, if liquid { 4.0 } else { 2.0 }, fill, stroke, if selected { 1.5 * dp } else { 1.0 * dp });
+            let fill = if selected {
+                palette
+                    .primary
+                    .with_alpha(if state.dark { 0.22 } else { 0.13 })
+            } else {
+                palette
+                    .on_surface
+                    .with_alpha(if state.dark { 0.06 } else { 0.04 })
+            };
+            let stroke = if selected {
+                palette.primary.with_alpha(0.65)
+            } else {
+                palette.outline.with_alpha(0.65)
+            };
+            list.rect_bordered(
+                r,
+                if liquid { 16.0 * dp } else { 12.0 * dp },
+                if liquid { 4.0 } else { 2.0 },
+                fill,
+                stroke,
+                if selected { 1.5 * dp } else { 1.0 * dp },
+            );
 
             let radio_sz = 20.0 * dp;
-            let radio_r = Rect::new(r.x + 14.0 * dp, r.y + (r.h - radio_sz) * 0.5, radio_sz, radio_sz);
-            list.rect_bordered(radio_r, radio_sz * 0.5, 2.0, Rgba::TRANSPARENT, if selected { palette.primary } else { palette.on_surface_variant.with_alpha(0.55) }, 2.0 * dp);
+            let radio_r = Rect::new(
+                r.x + 14.0 * dp,
+                r.y + (r.h - radio_sz) * 0.5,
+                radio_sz,
+                radio_sz,
+            );
+            list.rect_bordered(
+                radio_r,
+                radio_sz * 0.5,
+                2.0,
+                Rgba::TRANSPARENT,
+                if selected {
+                    palette.primary
+                } else {
+                    palette.on_surface_variant.with_alpha(0.55)
+                },
+                2.0 * dp,
+            );
             if selected {
-                list.rect_rounded(radio_r.inset(5.0 * dp, 5.0 * dp), 5.0 * dp, 2.0, palette.primary);
+                list.rect_rounded(
+                    radio_r.inset(5.0 * dp, 5.0 * dp),
+                    5.0 * dp,
+                    2.0,
+                    palette.primary,
+                );
             }
 
             let tx = radio_r.right() + 12.0 * dp;
             let tw = (r.right() - 12.0 * dp - tx).max(80.0 * dp);
-            let (title_w, _) = list.text(atlas, title, tx, r.y + 10.0 * dp, 14.0 * dp, true, tw * 0.65, 1, 0, palette.on_surface);
+            let (title_w, _) = list.text(
+                atlas,
+                title,
+                tx,
+                r.y + 10.0 * dp,
+                14.0 * dp,
+                true,
+                tw * 0.65,
+                1,
+                0,
+                palette.on_surface,
+            );
 
             let pill_h = 18.0 * dp;
             let sz_pill = Rect::new(tx + title_w + 6.0 * dp, r.y + 10.0 * dp, 50.0 * dp, pill_h);
-            draw_badge(sz_pill, size_lbl, palette.on_surface.with_alpha(if state.dark { 0.12 } else { 0.08 }), palette.on_surface_variant, 10.0 * dp, false, atlas, list);
+            draw_badge(
+                sz_pill,
+                size_lbl,
+                palette
+                    .on_surface
+                    .with_alpha(if state.dark { 0.12 } else { 0.08 }),
+                palette.on_surface_variant,
+                10.0 * dp,
+                false,
+                atlas,
+                list,
+            );
 
             if installed || recommended {
-                let b_txt = if installed { &state.s_net_badge_installed } else { &state.s_net_badge_recommended };
+                let b_txt = if installed {
+                    &state.s_net_badge_installed
+                } else {
+                    &state.s_net_badge_recommended
+                };
                 let bw = 54.0 * dp;
-                let br = Rect::new((sz_pill.right() + 6.0 * dp).min(r.right() - bw - 8.0 * dp), r.y + 10.0 * dp, bw, pill_h);
+                let br = Rect::new(
+                    (sz_pill.right() + 6.0 * dp).min(r.right() - bw - 8.0 * dp),
+                    r.y + 10.0 * dp,
+                    bw,
+                    pill_h,
+                );
                 let (bfill, bcol) = if installed {
                     (Rgba::from_rgb_hex(0x86bc75, 0.24), palette.success)
                 } else {
-                    (palette.primary.with_alpha(if state.dark { 0.24 } else { 0.15 }), palette.primary)
+                    (
+                        palette
+                            .primary
+                            .with_alpha(if state.dark { 0.24 } else { 0.15 }),
+                        palette.primary,
+                    )
                 };
                 draw_badge(br, b_txt, bfill, bcol, 10.0 * dp, true, atlas, list);
             }
-            list.text(atlas, desc, tx, r.y + 33.0 * dp, 11.5 * dp, false, tw, 2, 0, palette.on_surface_variant);
+            list.text(
+                atlas,
+                desc,
+                tx,
+                r.y + 33.0 * dp,
+                11.5 * dp,
+                false,
+                tw,
+                2,
+                0,
+                palette.on_surface_variant,
+            );
             y += choice_h + 10.0 * dp;
         }
 
         if has_err {
-            list.text(atlas, &state.s_net_error, card.x + pad, y, 12.0 * dp, false, inner_w, 2, 0, palette.error);
+            list.text(
+                atlas,
+                &state.s_net_error,
+                card.x + pad,
+                y,
+                12.0 * dp,
+                false,
+                inner_w,
+                2,
+                0,
+                palette.error,
+            );
         }
 
         let btn_h = 40.0 * dp;
         let btn_y = card.bottom() - pad - btn_h;
-        let confirm_txt = if self.selected_dotnet_major == 11 { &state.s_net_confirm_11 } else { &state.s_net_confirm_10 };
+        let confirm_txt = if self.selected_dotnet_major == 11 {
+            &state.s_net_confirm_11
+        } else {
+            &state.s_net_confirm_10
+        };
         let conf_w = measure_pill_w(atlas, confirm_txt, 13.0 * dp, false, dp).max(124.0 * dp);
         let conf_r = Rect::new(card.right() - pad - conf_w, btn_y, conf_w, btn_h);
         let p_conf = self.push_hit(530, conf_r, "net.confirm", !state.busy);
-        draw_pill_button(state, palette, conf_r, confirm_txt, None, PillStyle::Primary, !state.busy, p_conf, dp, atlas, list);
+        draw_pill_button(
+            state,
+            palette,
+            conf_r,
+            confirm_txt,
+            None,
+            PillStyle::Primary,
+            !state.busy,
+            p_conf,
+            dp,
+            atlas,
+            list,
+        );
 
         let later_w = measure_pill_w(atlas, &state.s_net_later, 13.0 * dp, false, dp);
         let later_r = Rect::new(conf_r.x - 10.0 * dp - later_w, btn_y, later_w, btn_h);
         let p_later = self.push_hit(531, later_r, "runtime.dismissSetup", !state.busy);
-        draw_pill_button(state, palette, later_r, &state.s_net_later, None, PillStyle::Normal, !state.busy, p_later, dp, atlas, list);
+        draw_pill_button(
+            state,
+            palette,
+            later_r,
+            &state.s_net_later,
+            None,
+            PillStyle::Normal,
+            !state.busy,
+            p_later,
+            dp,
+            atlas,
+            list,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2142,12 +3479,23 @@ impl UiController {
             2.0,
             Rgba(0.0, 0.0, 0.0, (if state.dark { 0.22 } else { 0.10 }) * anim),
         );
-        self.push_hit(9100, Rect::new(0.0, 0.0, width, height), "dropdown.close", true);
+        self.push_hit(
+            9100,
+            Rect::new(0.0, 0.0, width, height),
+            "dropdown.close",
+            true,
+        );
 
         let max_menu_w = (width - 24.0 * dp).min(320.0 * dp).max(160.0 * dp);
         let mut widest = dd.anchor.w.max(156.0 * dp);
         for item in &dd.items {
-            let (tw, _) = measure_text_w(atlas, &item.label, 12.5 * dp, item.selected, max_menu_w - 46.0 * dp);
+            let (tw, _) = measure_text_w(
+                atlas,
+                &item.label,
+                12.5 * dp,
+                item.selected,
+                max_menu_w - 46.0 * dp,
+            );
             widest = widest.max(tw + 48.0 * dp);
         }
         let menu_w = widest.min(max_menu_w);
@@ -2155,10 +3503,13 @@ impl UiController {
         let pad = 6.0 * dp;
         let max_menu_h = (height - 28.0 * dp).max(120.0 * dp);
         let raw_item_h = 38.0 * dp;
-        let item_h = ((max_menu_h - pad * 2.0) / (dd.items.len() as f32)).min(raw_item_h).max(28.0 * dp);
+        let item_h = ((max_menu_h - pad * 2.0) / (dd.items.len() as f32))
+            .min(raw_item_h)
+            .max(28.0 * dp);
         let menu_h = (dd.items.len() as f32 * item_h + pad * 2.0).min(max_menu_h);
 
-        let menu_x = (dd.anchor.right() - menu_w).clamp(10.0 * dp, (width - menu_w - 10.0 * dp).max(10.0 * dp));
+        let menu_x = (dd.anchor.right() - menu_w)
+            .clamp(10.0 * dp, (width - menu_w - 10.0 * dp).max(10.0 * dp));
         let below_y = dd.anchor.bottom() + 6.0 * dp;
         let above_y = dd.anchor.y - 6.0 * dp - menu_h;
         let (base_y, open_up) = if below_y + menu_h <= height - 12.0 * dp {
@@ -2166,7 +3517,10 @@ impl UiController {
         } else if above_y >= 12.0 * dp {
             (above_y, true)
         } else {
-            (below_y.clamp(10.0 * dp, (height - menu_h - 10.0 * dp).max(10.0 * dp)), false)
+            (
+                below_y.clamp(10.0 * dp, (height - menu_h - 10.0 * dp).max(10.0 * dp)),
+                false,
+            )
         };
 
         let slide = (1.0 - anim) * (if open_up { 6.0 * dp } else { -6.0 * dp });
@@ -2182,8 +3536,12 @@ impl UiController {
             Rgba(0.0, 0.0, 0.0, (if state.dark { 0.34 } else { 0.14 }) * anim),
         );
         if liquid {
-            let tint = palette.surface.with_alpha(if state.dark { 0.56 } else { 0.68 });
-            list.glass(glass_spec(state, palette, menu_r, rad, 4.0, 1.35, tint, 0.20));
+            let tint = palette
+                .surface
+                .with_alpha(if state.dark { 0.56 } else { 0.68 });
+            list.glass(glass_spec(
+                state, palette, menu_r, rad, 4.0, 1.35, tint, 0.20,
+            ));
         } else {
             list.rect_bordered(menu_r, rad, 2.0, palette.surface, palette.outline, 1.0 * dp);
         }
@@ -2196,9 +3554,16 @@ impl UiController {
         for (i, item) in dd.items.iter().enumerate() {
             let row_r = Rect::new(row_x, ry, row_w, item_h);
             let hid = 9101 + i as u32;
-            let (p, row_d) = self.push_hit_bounced(hid, row_r, format!("dropdown.pick:{}", item.action), item.enabled);
+            let (p, row_d) = self.push_hit_bounced(
+                hid,
+                row_r,
+                format!("dropdown.pick:{}", item.action),
+                item.enabled,
+            );
             if item.selected {
-                let sel_fill = palette.primary.with_alpha(if state.dark { 0.24 } else { 0.15 });
+                let sel_fill = palette
+                    .primary
+                    .with_alpha(if state.dark { 0.24 } else { 0.15 });
                 list.rect_rounded(row_d, row_rad, 2.0, sel_fill);
             } else if p > 0.01 {
                 list.rect_rounded(row_d, row_rad, 2.0, palette.on_surface.with_alpha(0.08));
@@ -2229,17 +3594,29 @@ impl UiController {
             if item.selected {
                 let ico_sz = 15.0 * dp;
                 list.icon(
-                    Rect::new(row_d.right() - 10.0 * dp - ico_sz, row_d.y + (row_d.h - ico_sz) * 0.5, ico_sz, ico_sz),
+                    Rect::new(
+                        row_d.right() - 10.0 * dp - ico_sz,
+                        row_d.y + (row_d.h - ico_sz) * 0.5,
+                        ico_sz,
+                        ico_sz,
+                    ),
                     icon_id::CHECK,
                     palette.primary,
                 );
             }
             if i + 1 < dd.items.len() {
                 list.rect_rounded(
-                    Rect::new(row_x + 10.0 * dp, ry + item_h - 0.5 * dp, (row_w - 20.0 * dp).max(10.0), 0.75 * dp),
+                    Rect::new(
+                        row_x + 10.0 * dp,
+                        ry + item_h - 0.5 * dp,
+                        (row_w - 20.0 * dp).max(10.0),
+                        0.75 * dp,
+                    ),
                     0.0,
                     2.0,
-                    palette.on_surface.with_alpha(if state.dark { 0.08 } else { 0.06 }),
+                    palette
+                        .on_surface
+                        .with_alpha(if state.dark { 0.08 } else { 0.06 }),
                 );
             }
             ry += item_h;
@@ -2251,7 +3628,72 @@ impl UiController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{SettingBlock, SettingPanel, SettingsState};
+    use crate::state::{SettingBlock, SettingPanel, SettingsState, WorkshopState};
+
+    #[test]
+    fn translation_window_reports_only_changes_and_preserves_gaps() {
+        let mut ctrl = UiController::new();
+        ctrl.translation_rows.extend([4, 6]);
+        ctrl.publish_translation_rows("downloads");
+        ctrl.publish_translation_rows("downloads");
+        ctrl.publish_translation_rows("textures");
+        ctrl.translation_rows.clear();
+        ctrl.publish_translation_rows("textures");
+        assert_eq!(ctrl.actions.len(), 3);
+        assert_eq!(ctrl.actions[0], "translation.visible:downloads:4,6");
+        assert_eq!(ctrl.actions[1], "translation.visible:textures:4,6");
+        assert_eq!(ctrl.actions[2], "translation.visible:textures:");
+    }
+
+    #[test]
+    fn workshop_tabs_stay_put_across_back_button_and_translation_changes() {
+        for (width, height) in [(2400.0, 1080.0), (1080.0, 2400.0)] {
+            let mut ctrl = UiController::new();
+            ctrl.state.motion = false;
+            ctrl.state.screen_mode = ScreenMode::Workshop;
+            ctrl.state.library = LibraryPayload::Workshop(WorkshopState::default());
+            ctrl.state.page_title = "Mods".into();
+            let mut atlas = TextureAtlas::new();
+            let mut list = DrawList::new();
+            let mut baseline = None;
+            for (resources, label) in [
+                (false, ""),
+                (true, "Translating"),
+                (false, "Show original"),
+                (true, "Show translation"),
+            ] {
+                ctrl.state.can_go_back = resources;
+                ctrl.state.top_tabs = [
+                    ("nav:mods", "Mods", !resources),
+                    ("nav:workshop-resources", "Resources", resources),
+                    ("nav:mod-projects", "Develop mods", false),
+                    ("translation.view", label, false),
+                ]
+                .into_iter()
+                .map(|(action, text, selected)| TopTabItem {
+                    action: action.into(),
+                    label: text.into(),
+                    selected,
+                })
+                .collect();
+                ctrl.build_frame(width, height, 3.0, 0.016, &mut atlas, &mut list);
+                let hit = |action: &str| ctrl.hits.iter().find(|h| h.action == action);
+                assert_eq!(hit("sys.back").is_some(), resources);
+                assert_eq!(hit("translation.view").is_some(), !label.is_empty());
+                let bounds = [
+                    "noop:bounce",
+                    "nav:mods",
+                    "nav:workshop-resources",
+                    "nav:mod-projects",
+                ]
+                .map(|action| {
+                    let r = hit(action).unwrap().rect;
+                    (r.x, r.y, r.w, r.h)
+                });
+                assert_eq!(*baseline.get_or_insert(bounds), bounds);
+            }
+        }
+    }
 
     fn languages() -> Vec<SettingChip> {
         ["English", "German"]
@@ -2267,7 +3709,12 @@ mod tests {
     }
 
     fn tap(ctrl: &mut UiController, action: &str, dp: f32) {
-        let r = ctrl.hits.iter().find(|h| h.action.starts_with(action)).unwrap().rect;
+        let r = ctrl
+            .hits
+            .iter()
+            .find(|h| h.action.starts_with(action))
+            .unwrap()
+            .rect;
         for event in [0, 1] {
             ctrl.on_touch(event, r.x + r.w * 0.5, r.y + r.h * 0.5, dp);
         }
@@ -2303,7 +3750,12 @@ mod tests {
             frame(&mut ctrl);
             let anchor = ctrl.active_dropdown.as_ref().unwrap().anchor;
             assert_eq!(anchor.w, (width - 60.0) * dp);
-            let row = ctrl.hits.iter().find(|h| h.action.starts_with("dropdown.pick:")).unwrap().rect;
+            let row = ctrl
+                .hits
+                .iter()
+                .find(|h| h.action.starts_with("dropdown.pick:"))
+                .unwrap()
+                .rect;
             assert_eq!(row.w + 12.0 * dp, anchor.w.min(320.0 * dp));
             tap(&mut ctrl, "dropdown.pick:language:German", dp);
             assert_eq!(ctrl.actions.pop_front().as_deref(), Some("language:German"));
@@ -2324,9 +3776,20 @@ mod tests {
                 items: languages(),
             });
             ctrl.draw_open_dropdown(
-                &state, &palette, width, 480.0, 1.0, &mut TextureAtlas::new(), &mut DrawList::new(),
+                &state,
+                &palette,
+                width,
+                480.0,
+                1.0,
+                &mut TextureAtlas::new(),
+                &mut DrawList::new(),
             );
-            let row = ctrl.hits.iter().find(|h| h.action.starts_with("dropdown.pick:")).unwrap().rect;
+            let row = ctrl
+                .hits
+                .iter()
+                .find(|h| h.action.starts_with("dropdown.pick:"))
+                .unwrap()
+                .rect;
             assert_eq!(row.w + 12.0, 320.0);
             assert_eq!(row.right() + 6.0, width - 24.0);
         }

@@ -20,8 +20,7 @@ internal object RustStorePacker {
     // 1. Steam Workshop Browser (Mods / Resource Packs / Worlds)
     // -----------------------------------------------------------------------
 
-    internal fun workshopTexts(item: JSONObject, title: String): List<String> = buildList {
-        add(title)
+    internal fun workshopTexts(item: JSONObject): List<String> = buildList {
         val side = item.optString("modSide").ifBlank { item.wsTag("modside") }
         add(side)
         val tags = item.optJSONArray("tags").storeStrings()
@@ -116,16 +115,17 @@ internal object RustStorePacker {
         w.i32(visible.size)
         for (item in visible) {
             val id = item.optString("id")
-            val rawName = item.optString("title").ifBlank { id }
-            val name = stripTerrariaAndBbCode(translations.title(id, rawName)).ifBlank { id }
-            val tags = item.optJSONArray("tags").storeStrings().map { translations.values[it] ?: it }
+            val title = item.workshopTitle(isMod)
+            val scope = title.pageScope(ui.page)
+            val name = stripTerrariaAndBbCode(translations.title(title)).ifBlank { id }
+            val tags = item.optJSONArray("tags").storeStrings().map { translations.text(scope, it) }
             val author = item.optString("author").ifBlank { item.wsTag("author") }
             val bannerUrl = item.optString("bannerUrl").ifBlank { item.optString("previewUrl") }
             val iconUrl = item.optString("previewUrl").ifBlank { bannerUrl }
             val comments = item.optLong("commentCount")
             val previews = item.optInt("previewCount")
             val side = item.optString("modSide").ifBlank { item.wsTag("modside") }
-            val modSide = translations.values[side] ?: side
+            val modSide = translations.text(scope, side)
 
             val votesBadge = "★ ${formatCompactCount(item.optLong("votesUp"))}"
             val commentsBadge = if (comments > 0L) "💬 ${formatCompactCount(comments)}" else ""
@@ -287,12 +287,14 @@ internal object RustStorePacker {
         "cancelled" to "Download cancelled",
     )
 
+    internal fun orderedDownloads(ui: LauncherUi) = ui.storeDownloads?.tasks.orEmpty().let { all ->
+        all.filter { it.status == "running" } + all.filter { it.status == "queued" } +
+            all.asReversed().filter { !it.active }
+    }
+
     fun packDownloads(w: LauncherStateWriter, ui: LauncherUi, translations: TranslationResult) {
         val queue = ui.storeDownloads
-        val all = queue?.tasks?.toList().orEmpty()
-        val ordered = all.filter { it.status == "running" } +
-            all.filter { it.status == "queued" } +
-            all.asReversed().filter { !it.active }
+        val ordered = orderedDownloads(ui)
 
         w.u8(queue?.simultaneousDownloads ?: 3)
         w.bool(ordered.any { !it.active })
@@ -355,7 +357,7 @@ internal object RustStorePacker {
             w.u64(task.id)
             w.u8(ico)
             w.str(ui.t(task.source))
-            w.str(if (task.method == "workshop.download") translations.title(task.args.optString("id"), task.name) else task.name)
+            w.str(if (task.method == "workshop.download") translations.title(task.downloadTitle()) else task.name)
             w.str(ui.t(dlStatusLabels[task.status] ?: task.status))
             w.str(sizeStr)
             w.str(if (msg.isNotBlank()) ui.t(msg) else "")

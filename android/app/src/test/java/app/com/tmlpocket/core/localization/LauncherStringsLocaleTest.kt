@@ -60,6 +60,90 @@ class LauncherStringsLocaleTest {
     }
 
     @Test
+    fun translationPackageManagementKeysExistInEveryLocale() {
+        val required = listOf(
+            "Follow launcher",
+            "Russian",
+            "Spanish",
+            "Portuguese",
+            "English",
+            "Target language",
+            "Currently managing",
+            "Installed languages",
+            "Models, dictionaries, rules, and corrections",
+            "Corrections",
+            "Names",
+            "Full descriptions",
+            "Passages",
+            "Global",
+            "{count} entries",
+            "Export translation package",
+            "Import corrections",
+            "Clear translation cache",
+            "Delete current language package…",
+            "Full package export includes resources, original text, and your corrections.",
+            "Review import",
+            "Added",
+            "Overwritten",
+            "Identical",
+            "Invalid rows",
+            "Duplicate rows",
+            "Skip invalid rows and continue?",
+            "No valid corrections to import.",
+            "A damaged export was isolated. You can export again.",
+            "No translation package is installed for this language. Showing original text.",
+            "Wrong language",
+            "Preview expired. Review the changes again.",
+            "Unsupported translation policy",
+            "Not enough storage",
+            "Correction text exceeds the 256 KiB limit.",
+            "Corrections exceed 16 MiB or 100,000 rows. Export corrections before reducing the total.",
+            "Corrections for {language} exceed one file. Save a ZIP of JSONL parts. Unzip it and import selected parts within the limit.",
+            "Local corrections not listed here will be kept.",
+            "Could not load the translation policy.",
+            "The translation policy failed.",
+            "Invalid translation response.",
+            "Translation model failed.",
+            "Translation test failed",
+            "Reinstall the missing translation package",
+            "Export failed. The destination may contain an incomplete file.",
+            "The saved export is unavailable.",
+            "Export verified. The private copy could not be removed.",
+            "Export failed. The incomplete file was removed.",
+            "A private copy for {language} is ready. Choose a new file to retry, or discard the copy.",
+            "Translation failed. Showing original text.",
+            "Invalid translation package",
+            "Invalid corrections file",
+            "Full description correction",
+            "This affects every exact match everywhere.",
+            "Show source text",
+            "Translation package exported",
+            "Corrections imported",
+            "This will replace the installed translation resources.",
+            "Translation",
+            "Hide source text",
+            "Add global correction",
+            "Discard unsaved correction?",
+            "Discard",
+            "Reset correction?",
+            "Export translation package?",
+            "Correction file · JSONL",
+            "Previous source",
+            "Current source",
+            "No text to paste",
+            "A translation operation was interrupted; uncommitted data was discarded.",
+        )
+        val keys = catalog.getJSONArray("k")
+        val index = (0 until keys.length()).associateBy { keys.getString(it) }
+        for (key in required) {
+            val offset = index.getValue(key)
+            for (locale in listOf("en", "zh", "ru", "es", "pt")) {
+                assertTrue("$locale: $key", catalog.getJSONArray(locale).getString(offset).isNotBlank())
+            }
+        }
+    }
+
+    @Test
     fun translationExtensionControlsAreLocalized() {
         val strings = LauncherCatalog(catalog)
         for (key in listOf(
@@ -86,9 +170,19 @@ class LauncherStringsLocaleTest {
             "Clear cached translations? Your corrections will be kept.",
             "Offline translation", "Translation package", "Automatic translation", "Not imported", "Imported",
             "Delete translation package", "Import translation package", "Translation package imported",
-            "Automatically translate into the current launcher language", "Translating…", "Show translation", "Show original",
+            "Automatically translate into the current launcher language", "Translating", "Show translation", "Show original",
             "Translation package unavailable", "Remove installed translation package?", "Translation package · ZIP",
             "Could not import the translation package. Check the ZIP file and try again.",
+            "Search corrections", "All", "No matching corrections",
+            "Remove installed translation package for {language}? Your corrections will be kept.",
+            "This older correction file has no language field. Confirm that it belongs to this language.",
+            "New correction",
+            "Full correction is active. Passage corrections are hidden until reset.",
+            "The original description changed. Your correction was kept.",
+            "Paste full translation",
+            "Install and manage this language",
+            "Install only; keep current management language",
+            "This package is for {language}. Your translation target and launcher language will not change.",
             "Choose files", "Search current folder", "Sort files", "Storage location", "Root folder",
             "No supported files in this folder", "Grant file access", "Processing…", "Import", "Delete", "Cancel",
         )) {
@@ -137,9 +231,18 @@ class LauncherStringsLocaleTest {
         val args = Regex("""%(?:\d+\$)?[a-zA-Z]""")
         fun formats(text: String) = args.findAll(text.replace("%%", "")).map { it.value }.sorted().toList()
         val defaults = strings("values")
+        val languageKeys = listOf("settings_language", "settings_system_language")
+        assertEquals(listOf("Language", "System language"), languageKeys.map(defaults::getValue))
         for (locale in listOf("zh-rCN", "ru", "es", "pt")) {
             val local = strings("values-$locale")
             assertEquals(locale, defaults.keys, local.keys)
+            for (key in languageKeys) {
+                assertTrue("$locale untranslated $key", local.getValue(key) != defaults.getValue(key))
+            }
+            assertTrue(
+                "$locale needs distinct navigation and selector labels",
+                local.getValue("settings_language") != local.getValue("settings_system_language"),
+            )
             for ((key, value) in local) {
                 assertEquals("$locale $key", formats(defaults.getValue(key)), formats(value))
             }

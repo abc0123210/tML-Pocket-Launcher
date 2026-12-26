@@ -1,0 +1,17 @@
+Bergamot Translator (@browsermt/bergamot-translator 0.4.5, revision 4917c11)
+
+The offline translation runtime includes translator-worker.js,
+bergamot-translator-worker.js and bergamot-translator-worker.wasm.
+These components are covered by the Mozilla Public License, version 2.0.
+See MPL-2.0 in this directory for the license text.
+
+Obtain the corresponding upstream source and build instructions at:
+https://github.com/mozilla/bergamot-translator/tree/4917c11
+https://github.com/mozilla/bergamot-translator/blob/4917c11/wasm/module/package.json
+
+The launcher loads these resources locally. Translation packages and user
+corrections are supplied separately and have their own provenance and terms.
+
+Google Gson 2.11.0 (Apache License 2.0) is used to read correction snapshots.
+https://github.com/google/gson/tree/gson-parent-2.11.0
+See assets/licenses/astcenc.txt for the shared Apache License 2.0 text.

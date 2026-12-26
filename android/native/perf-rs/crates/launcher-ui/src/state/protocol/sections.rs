@@ -187,7 +187,13 @@ pub(super) fn decode_settings(r: &mut BinReader<'_>) -> Option<SettingsState> {
                             enabled: r.read_bool()?,
                         });
                     }
-                    SettingBlock::ActionRow { title, detail, icon, badge, buttons }
+                    SettingBlock::ActionRow {
+                        title,
+                        detail,
+                        icon,
+                        badge,
+                        buttons,
+                    }
                 }
                 2 => SettingBlock::ToggleRow {
                     title: r.read_str()?,
@@ -272,7 +278,9 @@ pub(super) fn decode_settings(r: &mut BinReader<'_>) -> Option<SettingsState> {
                     subtitle: r.read_str()?,
                     badge: r.read_str()?,
                 },
-                _ => SettingBlock::Divider { label: r.read_str()? },
+                _ => SettingBlock::Divider {
+                    label: r.read_str()?,
+                },
             };
             blocks.push(block);
         }

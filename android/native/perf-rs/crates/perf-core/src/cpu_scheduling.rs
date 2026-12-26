@@ -219,7 +219,9 @@ fn apply_profile() {
         if highest > 0 && (lowest as i64) * 100 >= (highest as i64) * 55 && lowest != highest {
             log::info("CPU scheduling: all-big topology detected; keeping system scheduling");
         } else {
-            log::info("CPU scheduling: allowed cores have equal capacity; keeping system scheduling");
+            log::info(
+                "CPU scheduling: allowed cores have equal capacity; keeping system scheduling",
+            );
         }
         return;
     };
@@ -227,7 +229,9 @@ fn apply_profile() {
     let count = performance.count();
     if unsafe { sched_setaffinity(0, size_of::<CpuSet>(), &performance) } != 0 {
         let err = std::io::Error::last_os_error();
-        log::warn(&format!("CPU scheduling: game thread affinity failed: {err}"));
+        log::warn(&format!(
+            "CPU scheduling: game thread affinity failed: {err}"
+        ));
         return;
     }
     log::info(&format!(

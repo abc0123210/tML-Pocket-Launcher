@@ -7,7 +7,7 @@ import app.com.tmlpocket.feature.launcher.ui.RustStoreState
 import app.com.tmlpocket.feature.launcher.ui.libraryString
 import app.com.tmlpocket.feature.launcher.ui.objects
 import app.com.tmlpocket.feature.launcher.ui.params
-import app.com.tmlpocket.feature.launcher.ui.storeStrings
+import app.com.tmlpocket.feature.launcher.ui.workshopModId
 import app.com.tmlpocket.feature.launcher.ui.stripTerrariaAndBbCode
 
 internal fun handleWorkshopAction(
@@ -104,8 +104,7 @@ internal fun handleWorkshopAction(
             val id = action.removePrefix("workshop.detail:")
             val item = rustStore.wsResults.firstOrNull { it.optString("id") == id }
             val localMod = if (rustStore.wsAppId == RustStoreState.MODS_APP_ID) {
-                val modName = item?.optJSONArray("tags").storeStrings()
-                    .firstOrNull { it.startsWith("name:", true) }?.substringAfter(':').orEmpty()
+                val modName = item?.workshopModId().orEmpty()
                 ui.state.optJSONArray("mods").objects().firstOrNull {
                     it.libraryString("workshopId") == id || (modName.isNotBlank() && it.optString("id").equals(modName, true))
                 }
@@ -131,7 +130,8 @@ internal fun handleWorkshopAction(
                     queue.retry(existing)
                 } else {
                     val src = if (rustStore.wsAppId == RustStoreState.MODS_APP_ID) "tModLoader Workshop" else "Terraria Workshop"
-                    queue.enqueue("workshop.download", target, title, src)
+                    val modId = if (rustStore.wsAppId == RustStoreState.MODS_APP_ID) item?.workshopModId().orEmpty() else ""
+                    queue.enqueue("workshop.download", target, title, src, modId)
                 }
                 ui.notify("${ui.t("Added to the download queue")}：$title")
             }

@@ -120,6 +120,7 @@ android {
 
     defaultConfig {
         applicationId = "app.com.tmlpocket"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val antutuCompat = providers.gradleProperty("antutuCompat").isPresent
         val localProps = Properties().apply {
             val file = rootProject.file("local.properties")
@@ -162,6 +163,17 @@ android {
                     "-DCMAKE_CXX_STANDARD=20"
                 )
                 arguments += "-DTML_MOBILE_TERRARIA_CONVERTER=ON"
+                providers.gradleProperty("cargoExecutable").orNull?.let { executable ->
+                    arguments += "-DTML_CARGO_EXECUTABLE=$executable"
+                }
+                providers.gradleProperty("rustcExecutable").orNull?.let { executable ->
+                    arguments += "-DTML_RUSTC_EXECUTABLE=${file(executable).absolutePath}"
+                }
+                providers.gradleProperty("nativeLinkerFlags").orNull?.let { flags ->
+                    arguments += "-DCMAKE_EXE_LINKER_FLAGS=$flags"
+                    arguments += "-DCMAKE_SHARED_LINKER_FLAGS=$flags"
+                    arguments += "-DCMAKE_MODULE_LINKER_FLAGS=$flags"
+                }
                 for (dependency in listOf("MOBILE_VGMSTREAM", "MOBILE_OGG", "MOBILE_VORBIS", "MOBILE_LZ4", "SDL2_COMPAT", "ARM_ASTCENC", "THEORAFILE", "ADRENOTOOLS")) {
                     val key = "FETCHCONTENT_SOURCE_DIR_$dependency"
                     providers.gradleProperty(key).orNull?.let { arguments += "-D$key=${file(it).absolutePath}" }
@@ -294,8 +306,12 @@ dependencies {
     implementation(libs.games.frame.pacing)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    implementation("com.google.code.gson:gson:2.11.0")
     val discordSdk = file("libs/discord_partner_sdk.aar")
     if (discordSdk.isFile) implementation(files(discordSdk))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20251224")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

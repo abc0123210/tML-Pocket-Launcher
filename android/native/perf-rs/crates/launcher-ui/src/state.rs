@@ -97,7 +97,8 @@ pub mod icon_id {
     pub const STEAM_ICON: u8 = 36;
     pub const STEAM_CLOUD: u8 = 37;
     pub const STEAM_LOCK: u8 = 38;
-    pub const COUNT: usize = 39;
+    pub const LANGUAGE: u8 = 39;
+    pub const COUNT: usize = 40;
 }
 
 #[derive(Clone, Debug, Default)]
@@ -168,12 +169,24 @@ impl ThemePalette {
     /// Exact color tokens from `LauncherTheme.kt`.
     pub fn for_skin(skin: Skin, dark: bool) -> Self {
         let hex: [u32; 7] = match (skin, dark) {
-            (Skin::Tml, true) => [0x131b37, 0x212b4f, 0x34477e, 0xf1f5ff, 0xbec9ee, 0x465889, 0xa9c6ff],
-            (Skin::Tml, false) => [0xe4ecf8, 0xf6f9ff, 0xdde7f7, 0x1d2a47, 0x53648a, 0xb7c5df, 0x4369a6],
-            (Skin::Liquid, true) => [0x080b13, 0x181c28, 0x223851, 0xe8ecf5, 0x98a2b8, 0x333743, 0x3898ff],
-            (Skin::Liquid, false) => [0xeef1f8, 0xf7f8fc, 0xdbeaff, 0x1c1f26, 0x586074, 0xd3d7e0, 0x007aff],
-            (Skin::Default, true) => [0x151c19, 0x1d2721, 0x2c3c2a, 0xeef3e8, 0xa1b09f, 0x364337, 0xb9d497],
-            (Skin::Default, false) => [0xf3f5f0, 0xffffff, 0xe9f0e5, 0x1c2d25, 0x68766d, 0xe1e6df, 0x2e674d],
+            (Skin::Tml, true) => [
+                0x131b37, 0x212b4f, 0x34477e, 0xf1f5ff, 0xbec9ee, 0x465889, 0xa9c6ff,
+            ],
+            (Skin::Tml, false) => [
+                0xe4ecf8, 0xf6f9ff, 0xdde7f7, 0x1d2a47, 0x53648a, 0xb7c5df, 0x4369a6,
+            ],
+            (Skin::Liquid, true) => [
+                0x080b13, 0x181c28, 0x223851, 0xe8ecf5, 0x98a2b8, 0x333743, 0x3898ff,
+            ],
+            (Skin::Liquid, false) => [
+                0xeef1f8, 0xf7f8fc, 0xdbeaff, 0x1c1f26, 0x586074, 0xd3d7e0, 0x007aff,
+            ],
+            (Skin::Default, true) => [
+                0x151c19, 0x1d2721, 0x2c3c2a, 0xeef3e8, 0xa1b09f, 0x364337, 0xb9d497,
+            ],
+            (Skin::Default, false) => [
+                0xf3f5f0, 0xffffff, 0xe9f0e5, 0x1c2d25, 0x68766d, 0xe1e6df, 0x2e674d,
+            ],
         };
         let bg = Rgba::from_rgb_hex(hex[0], 1.0);
         Self {

@@ -77,6 +77,7 @@ internal class DownloadedTextures(private val userData: File) {
                 val info = runCatching { metadata(file) }.getOrNull()
                 val version = info?.optJSONObject("Version")
                 result.put(JSONObject().put("file", file.name).put("archived", archived)
+                    .put("workshopId", WorkshopContentInstaller.installedResourceId(file).orEmpty())
                     .put("title", info?.optString("Name").orEmpty().ifBlank { file.name })
                     .put("author", info?.optString("Author").orEmpty())
                     .put("icon", runCatching { thumbnail(file) }.getOrNull().orEmpty())

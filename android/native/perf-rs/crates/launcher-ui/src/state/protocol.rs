@@ -57,25 +57,38 @@ impl<'a> BinReader<'a> {
 impl GogState {
     fn decode(r: &mut BinReader<'_>) -> Option<Self> {
         let mut s = Self {
-            width_dp: r.read_i32()?, ready: r.read_bool()?, pending: r.read_bool()?,
-            loading: r.read_bool()?, error: r.read_str()?, ..Self::default()
+            width_dp: r.read_i32()?,
+            ready: r.read_bool()?,
+            pending: r.read_bool()?,
+            loading: r.read_bool()?,
+            error: r.read_str()?,
+            ..Self::default()
         };
         if !s.ready {
             s.domain = r.read_str()?;
-            for _ in 0..6 { s.labels.push(r.read_str()?); }
+            for _ in 0..6 {
+                s.labels.push(r.read_str()?);
+            }
             s.labels[1].push_str(" GOG");
         } else {
             s.account = r.read_str()?;
             s.message = r.read_str()?;
             s.owned = r.read_bool()?;
-            for _ in 0..5 { s.labels.push(r.read_str()?); }
+            for _ in 0..5 {
+                s.labels.push(r.read_str()?);
+            }
             let count = r.read_u32()?;
-            if count > 4096 { return None; }
+            if count > 4096 {
+                return None;
+            }
             for _ in 0..count {
                 let id = r.read_str()?;
                 s.installers.push(SettingChip {
-                    label: r.read_str()?, action: format!("gog.selectInstaller:{id}"),
-                    selected: r.read_bool()?, enabled: !id.is_empty() && !s.pending, progress: -1,
+                    label: r.read_str()?,
+                    action: format!("gog.selectInstaller:{id}"),
+                    selected: r.read_bool()?,
+                    enabled: !id.is_empty() && !s.pending,
+                    progress: -1,
                 });
             }
         }
@@ -86,8 +99,13 @@ impl GogState {
 impl SteamState {
     fn decode(r: &mut BinReader<'_>) -> Option<Self> {
         let mut s = Self {
-            phase: r.read_str()?, width_dp: r.read_i32()?, ime_bottom: r.read_i32()?,
-            pending: r.read_bool()?, error: r.read_str()?, account: r.read_str()?, ..Self::default()
+            phase: r.read_str()?,
+            width_dp: r.read_i32()?,
+            ime_bottom: r.read_i32()?,
+            pending: r.read_bool()?,
+            error: r.read_str()?,
+            account: r.read_str()?,
+            ..Self::default()
         };
         let count = if s.phase == "ready" {
             s.owned = r.read_bool()?;
@@ -106,12 +124,19 @@ impl SteamState {
             s.username = r.read_str()?;
             s.password_len = r.read_u32()?;
             s.guard = r.read_str()?;
-            if s.password_len > 256 || s.username.chars().count() > 128 || s.guard.chars().count() > 10 { return None; }
+            if s.password_len > 256
+                || s.username.chars().count() > 128
+                || s.guard.chars().count() > 10
+            {
+                return None;
+            }
             s.diagnostics = r.read_bool()?;
             s.report = r.read_str()?;
             19
         };
-        for _ in 0..count { s.labels.push(r.read_str()?); }
+        for _ in 0..count {
+            s.labels.push(r.read_str()?);
+        }
         Some(s)
     }
 }
@@ -560,14 +585,25 @@ impl UiState {
             }
             ScreenMode::Players | ScreenMode::Worlds => {
                 let mut saves = SavesState {
-                    is_player: r.read_bool()?, editable: r.read_bool()?, status: r.read_str()?,
-                    error: r.read_bool()?, loading: r.read_bool()?, inline_hint: r.read_bool()?,
-                    draft: r.read_str()?, ..Default::default()
+                    is_player: r.read_bool()?,
+                    editable: r.read_bool()?,
+                    status: r.read_str()?,
+                    error: r.read_bool()?,
+                    loading: r.read_bool()?,
+                    inline_hint: r.read_bool()?,
+                    draft: r.read_str()?,
+                    ..Default::default()
                 };
                 let labels = r.read_u32()?;
-                if !(79..=96).contains(&labels) { return None; }
-                for _ in 0..labels { saves.labels.push(r.read_str()?); }
-                for id in &mut saves.art { *id = r.read_u64()?; }
+                if !(79..=96).contains(&labels) {
+                    return None;
+                }
+                for _ in 0..labels {
+                    saves.labels.push(r.read_str()?);
+                }
+                for id in &mut saves.art {
+                    *id = r.read_u64()?;
+                }
                 saves.expanded = r.read_str()?;
                 saves.map_path = r.read_str()?;
                 saves.map_size = (r.read_u32()?, r.read_u32()?);
@@ -578,30 +614,65 @@ impl UiState {
                 saves.horizontal = r.read_bool()?;
                 saves.partial = r.read_bool()?;
                 let count = r.read_u32()?;
-                if count > 1024 { return None; }
+                if count > 1024 {
+                    return None;
+                }
                 for _ in 0..count {
                     saves.contents.push(StoredItem {
-                        slot: r.read_i32()?, sprite: r.read_u64()?, stack: r.read_i32()?, favorite: r.read_bool()?,
-                        name: r.read_str()?, section: r.read_str()?, location: r.read_str()?, tip: r.read_str()?,
-                        source: r.read_str()?, prefix: r.read_str()?, bonus: r.read_str()?,
-                        item_id: r.read_i32()?, defense: r.read_i32()?, wing: r.read_bool()?,
-                        hidden: r.read_bool()?, pending: r.read_bool()?, frames: r.read_i32()?,
+                        slot: r.read_i32()?,
+                        sprite: r.read_u64()?,
+                        stack: r.read_i32()?,
+                        favorite: r.read_bool()?,
+                        name: r.read_str()?,
+                        section: r.read_str()?,
+                        location: r.read_str()?,
+                        tip: r.read_str()?,
+                        source: r.read_str()?,
+                        prefix: r.read_str()?,
+                        bonus: r.read_str()?,
+                        item_id: r.read_i32()?,
+                        defense: r.read_i32()?,
+                        wing: r.read_bool()?,
+                        hidden: r.read_bool()?,
+                        pending: r.read_bool()?,
+                        frames: r.read_i32()?,
                     });
                 }
                 let count = r.read_u32()?;
-                if count > 10000 { return None; }
+                if count > 10000 {
+                    return None;
+                }
                 for _ in 0..count {
                     let mut item = SaveItem {
-                        file: r.read_str()?, name: r.read_str()?, selected: r.read_bool()?,
-                        favorite: r.read_bool()?, readable: r.read_bool()?, can_rename: r.read_bool()?,
-                        partial: r.read_bool()?, snapshot: r.read_bool()?, drawn_wing: r.read_bool()?,
-                        female: r.read_bool()?, special: r.read_bool()?, wings: [(r.read_i32()?, r.read_u64()?), (r.read_i32()?, r.read_u64()?)],
+                        file: r.read_str()?,
+                        name: r.read_str()?,
+                        selected: r.read_bool()?,
+                        favorite: r.read_bool()?,
+                        readable: r.read_bool()?,
+                        can_rename: r.read_bool()?,
+                        partial: r.read_bool()?,
+                        snapshot: r.read_bool()?,
+                        drawn_wing: r.read_bool()?,
+                        female: r.read_bool()?,
+                        special: r.read_bool()?,
+                        wings: [
+                            (r.read_i32()?, r.read_u64()?),
+                            (r.read_i32()?, r.read_u64()?),
+                        ],
                         difficulty: r.read_str()?,
-                        duration_or_size: r.read_str()?, hp_or_date: r.read_str()?, mp_or_seed: r.read_str()?,
-                        dimensions: r.read_str()?, sprite: r.read_u64()?, ..Default::default()
+                        duration_or_size: r.read_str()?,
+                        hp_or_date: r.read_str()?,
+                        mp_or_seed: r.read_str()?,
+                        dimensions: r.read_str()?,
+                        sprite: r.read_u64()?,
+                        ..Default::default()
                     };
-                    for id in &mut item.layers { *id = r.read_u64()?; }
-                    for color in &mut item.colors { *color = r.read_u32()?; }
+                    for id in &mut item.layers {
+                        *id = r.read_u64()?;
+                    }
+                    for color in &mut item.colors {
+                        *color = r.read_u32()?;
+                    }
                     saves.items.push(item);
                 }
                 st.library = LibraryPayload::Saves(saves);
@@ -892,7 +963,12 @@ impl UiState {
                     for _ in 0..kn {
                         links.push((r.read_str()?, r.read_str()?));
                     }
-                    items.push(NewsItem { title, meta, body, links });
+                    items.push(NewsItem {
+                        title,
+                        meta,
+                        body,
+                        links,
+                    });
                 }
                 st.library = LibraryPayload::News(NewsState {
                     loading,
@@ -1076,7 +1152,11 @@ impl UiState {
                     for _ in 0..kn {
                         links.push((r.read_str()?, r.read_str()?));
                     }
-                    sections.push(NoticeSectionItem { heading, body, links });
+                    sections.push(NoticeSectionItem {
+                        heading,
+                        body,
+                        links,
+                    });
                 }
                 st.library = LibraryPayload::Notice(NoticeState {
                     saving,

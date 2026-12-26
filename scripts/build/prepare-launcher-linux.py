@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import io
 import json
@@ -120,6 +121,14 @@ def prepare_game_references() -> None:
 
 
 def prepare_launcher_assets(arm32: bool = False) -> None:
+    lock_path = REPO_ROOT / "build/launcher-assets.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        _prepare_launcher_assets_locked(arm32)
+
+
+def _prepare_launcher_assets_locked(arm32: bool = False) -> None:
     home = Path.home()
     dotnet = find_executable("dotnet", [home / ".dotnet", Path("/usr/share/dotnet")])
     env = os.environ.copy()

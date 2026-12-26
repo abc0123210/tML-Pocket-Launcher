@@ -265,9 +265,7 @@ impl PinResources {
         let nop = nop_opcode_for_gpu(info.chip_id, info.gpu_id)?;
 
         let mut context = KgslDrawctxtCreate {
-            flags: KGSL_CONTEXT_NO_GMEM_ALLOC
-                | KGSL_CONTEXT_PREAMBLE
-                | KGSL_CONTEXT_PWR_CONSTRAINT,
+            flags: KGSL_CONTEXT_NO_GMEM_ALLOC | KGSL_CONTEXT_PREAMBLE | KGSL_CONTEXT_PWR_CONSTRAINT,
             drawctxt_id: 0,
         };
         if unsafe { ioctl(pin.fd, IOCTL_KGSL_DRAWCTXT_CREATE, &mut context) } < 0 {

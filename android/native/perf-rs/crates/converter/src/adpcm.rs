@@ -60,7 +60,11 @@ impl Channel {
     fn encode(&mut self, index: usize) -> u8 {
         let predicted = prediction(self.predictor, self.previous, self.older);
         let residual = self.samples[index] - predicted;
-        let half = if residual < 0 { -self.delta / 2 } else { self.delta / 2 };
+        let half = if residual < 0 {
+            -self.delta / 2
+        } else {
+            self.delta / 2
+        };
         let code = ((residual + half) / self.delta).clamp(-8, 7);
         self.older = self.previous;
         self.previous = (predicted + code * self.delta).clamp(-32768, 32767);
@@ -170,7 +174,13 @@ impl<'a, W: Write> MsAdpcmStreamEncoder<'a, W> {
                 let slice_view = &pcm[pos..pos + full_blocks * block_bytes];
                 let mut start = 0usize;
                 while start < full_frames {
-                    encode_block(slice_view, full_frames, start, self.channels, &mut self.out_buf);
+                    encode_block(
+                        slice_view,
+                        full_frames,
+                        start,
+                        self.channels,
+                        &mut self.out_buf,
+                    );
                     self.total_blocks += 1;
                     if self.out_buf.len() >= 60 * 1024 {
                         self.flush_out()?;
@@ -204,10 +214,16 @@ impl<'a, W: Write> MsAdpcmStreamEncoder<'a, W> {
     }
 
     pub fn finish(mut self) -> ConvResult<AdpcmStreamResult> {
-        require(self.channels == 1 || self.channels == 2, "Invalid PCM data for ADPCM")?;
+        require(
+            self.channels == 1 || self.channels == 2,
+            "Invalid PCM data for ADPCM",
+        )?;
         let frame_bytes = self.channels * 2;
         if self.pending_bytes > 0 {
-            require(self.pending_bytes % frame_bytes == 0, "Truncated PCM frames")?;
+            require(
+                self.pending_bytes % frame_bytes == 0,
+                "Truncated PCM frames",
+            )?;
             let frames_in_block = self.pending_bytes / frame_bytes;
             encode_block(
                 &self.pending[..self.pending_bytes],
@@ -234,7 +250,9 @@ impl<'a, W: Write> MsAdpcmStreamEncoder<'a, W> {
 
 pub fn encode_ms_adpcm(pcm: &[u8], channels: i32) -> ConvResult<Vec<u8>> {
     require(
-        (channels == 1 || channels == 2) && !pcm.is_empty() && pcm.len() % (2 * channels as usize) == 0,
+        (channels == 1 || channels == 2)
+            && !pcm.is_empty()
+            && pcm.len() % (2 * channels as usize) == 0,
         "Invalid PCM data for ADPCM",
     )?;
     let ch = channels as usize;

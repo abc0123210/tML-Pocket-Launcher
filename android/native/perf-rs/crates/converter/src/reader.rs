@@ -34,7 +34,10 @@ extern "C" {
 
 pub fn slice_bytes(bytes: &[u8], offset: u64, size: u64) -> ConvResult<&[u8]> {
     let total = bytes.len() as u64;
-    require(offset <= total && size <= total - offset, "Truncated resource data")?;
+    require(
+        offset <= total && size <= total - offset,
+        "Truncated resource data",
+    )?;
     let start = offset as usize;
     let end = start + size as usize;
     Ok(&bytes[start..end])
@@ -48,15 +51,27 @@ pub struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, pos: 0, big: false }
+        Self {
+            bytes,
+            pos: 0,
+            big: false,
+        }
     }
 
     pub fn with_pos(bytes: &'a [u8], pos: usize) -> Self {
-        Self { bytes, pos, big: false }
+        Self {
+            bytes,
+            pos,
+            big: false,
+        }
     }
 
     pub fn big_endian(bytes: &'a [u8], pos: usize) -> Self {
-        Self { bytes, pos, big: true }
+        Self {
+            bytes,
+            pos,
+            big: true,
+        }
     }
 
     pub fn take(&mut self, count: usize) -> ConvResult<&'a [u8]> {
@@ -71,7 +86,11 @@ impl<'a> Reader<'a> {
 
     pub fn read_u16(&mut self) -> ConvResult<u16> {
         let b: [u8; 2] = self.take(2)?.try_into().unwrap();
-        Ok(if self.big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+        Ok(if self.big {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        })
     }
 
     pub fn read_i16(&mut self) -> ConvResult<i16> {
@@ -80,7 +99,11 @@ impl<'a> Reader<'a> {
 
     pub fn read_u32(&mut self) -> ConvResult<u32> {
         let b: [u8; 4] = self.take(4)?.try_into().unwrap();
-        Ok(if self.big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) })
+        Ok(if self.big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        })
     }
 
     pub fn read_i32(&mut self) -> ConvResult<i32> {
@@ -89,7 +112,11 @@ impl<'a> Reader<'a> {
 
     pub fn read_u64(&mut self) -> ConvResult<u64> {
         let b: [u8; 8] = self.take(8)?.try_into().unwrap();
-        Ok(if self.big { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) })
+        Ok(if self.big {
+            u64::from_be_bytes(b)
+        } else {
+            u64::from_le_bytes(b)
+        })
     }
 
     pub fn align(&mut self, boundary: usize) -> ConvResult<()> {
@@ -178,14 +205,29 @@ impl MappedFile {
     pub fn open(path: &Path) -> ConvResult<Self> {
         let meta = fs::metadata(path).map_err(|e| format!("Unable to open Unity data: {e}"))?;
         let size = meta.len();
-        require(size > 0 && size <= (1u64 << 31), "Unsupported Unity file size")?;
+        require(
+            size > 0 && size <= (1u64 << 31),
+            "Unsupported Unity file size",
+        )?;
         let c_path = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| "Unable to open Unity data".to_string())?;
         let fd = unsafe { open(c_path.as_ptr(), O_RDONLY) };
         require(fd >= 0, "Unable to open Unity data")?;
-        let mapped = unsafe { mmap(ptr::null_mut(), size as usize, PROT_READ, MAP_PRIVATE, fd, 0) };
+        let mapped = unsafe {
+            mmap(
+                ptr::null_mut(),
+                size as usize,
+                PROT_READ,
+                MAP_PRIVATE,
+                fd,
+                0,
+            )
+        };
         unsafe { close(fd) };
-        require(mapped != MAP_FAILED && !mapped.is_null(), "Unable to map Unity data")?;
+        require(
+            mapped != MAP_FAILED && !mapped.is_null(),
+            "Unable to map Unity data",
+        )?;
         Ok(Self {
             ptr: mapped as *mut u8,
             len: size as usize,

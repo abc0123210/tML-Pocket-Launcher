@@ -259,11 +259,12 @@ mod stubs {
         thread_index: c_uint,
     ) -> c_int {
         if thread_index == 0 && !data_out.is_null() && data_len > 0 {
-            let seed = if !image.is_null() && !(*image).data.is_null() && !(*(*image).data).is_null() {
-                *((*(*image).data) as *const u8)
-            } else {
-                0x5Au8
-            };
+            let seed =
+                if !image.is_null() && !(*image).data.is_null() && !(*(*image).data).is_null() {
+                    *((*(*image).data) as *const u8)
+                } else {
+                    0x5Au8
+                };
             let out = slice::from_raw_parts_mut(data_out, data_len);
             for (i, b) in out.iter_mut().enumerate() {
                 *b = seed.wrapping_add((i as u8).wrapping_mul(31));
@@ -271,7 +272,9 @@ mod stubs {
         }
         ASTCENC_SUCCESS
     }
-    pub unsafe fn astcenc_compress_reset(_c: *mut AstcencContext) -> c_int { 0 }
+    pub unsafe fn astcenc_compress_reset(_c: *mut AstcencContext) -> c_int {
+        0
+    }
     pub unsafe fn astcenc_context_free(_c: *mut AstcencContext) {}
     pub unsafe fn crc32(crc: c_ulong, buf: *const u8, len: c_uint) -> c_ulong {
         if buf.is_null() || len == 0 {
@@ -284,7 +287,9 @@ mod stubs {
         }
         h as c_ulong
     }
-    pub unsafe fn compressBound(source_len: c_ulong) -> c_ulong { source_len + (source_len >> 12) + 16 }
+    pub unsafe fn compressBound(source_len: c_ulong) -> c_ulong {
+        source_len + (source_len >> 12) + 16
+    }
     pub unsafe fn compress2(
         dest: *mut u8,
         dest_len: *mut c_ulong,
@@ -312,16 +317,27 @@ mod stubs {
         *dest_len = source_len;
         Z_OK
     }
-    pub unsafe fn inflateInit_(_st: *mut ZStream, _v: *const c_char, _sz: c_int) -> c_int { -1 }
-    pub unsafe fn inflate(_st: *mut ZStream, _f: c_int) -> c_int { -1 }
-    pub unsafe fn inflateEnd(_st: *mut ZStream) -> c_int { 0 }
+    pub unsafe fn inflateInit_(_st: *mut ZStream, _v: *const c_char, _sz: c_int) -> c_int {
+        -1
+    }
+    pub unsafe fn inflate(_st: *mut ZStream, _f: c_int) -> c_int {
+        -1
+    }
+    pub unsafe fn inflateEnd(_st: *mut ZStream) -> c_int {
+        0
+    }
 }
 #[cfg(not(target_os = "android"))]
 use stubs::*;
 
 #[inline]
 fn is_gameplay_cache_only() -> bool {
-    unsafe { SDL_GetHintBoolean(b"TML_ASTC_GAMEPLAY_CACHE_ONLY\0".as_ptr() as *const c_char, false) }
+    unsafe {
+        SDL_GetHintBoolean(
+            b"TML_ASTC_GAMEPLAY_CACHE_ONLY\0".as_ptr() as *const c_char,
+            false,
+        )
+    }
 }
 
 #[inline]
@@ -335,9 +351,7 @@ const fn mix64(mut x: u64) -> u64 {
 
 pub fn compute_content_hash(data: &[u8], width: i32, height: i32) -> [u64; 2] {
     let size = data.len();
-    let mut h1 = 0x9e37_79b9_7f4a_7c15u64
-        ^ ((width as u64) << 32)
-        ^ (height as u64);
+    let mut h1 = 0x9e37_79b9_7f4a_7c15u64 ^ ((width as u64) << 32) ^ (height as u64);
     let mut h2 = 0xc2b2_ae3d_27d4_eb4fu64 ^ (size as u64);
 
     let mut i = 0usize;
@@ -519,7 +533,10 @@ fn enqueue_bg_cache_job(
     content_hash: [u64; 2],
     path: PathBuf,
 ) {
-    if enc.directory.is_empty() || rgba_slice.is_empty() || rgba_slice.len() > MAX_BG_CACHE_QUEUE_BYTES {
+    if enc.directory.is_empty()
+        || rgba_slice.is_empty()
+        || rgba_slice.len() > MAX_BG_CACHE_QUEUE_BYTES
+    {
         return;
     }
 
@@ -667,13 +684,8 @@ fn bg_cache_worker_loop(bg: Arc<BgCacheShared>, inner_mutex: Arc<Mutex<EncoderIn
                             Ok(g) => g,
                             Err(e) => e.into_inner(),
                         };
-                        let _ = save_blocks(
-                            &mut inner,
-                            &job.path,
-                            job.content_hash,
-                            &blocks,
-                            &zipped,
-                        );
+                        let _ =
+                            save_blocks(&mut inner, &job.path, job.content_hash, &blocks, &zipped);
                     }
                 }
             }
@@ -740,7 +752,9 @@ fn save_blocks(
     blocks: &[u8],
     zipped: &[u8],
 ) -> Option<File> {
-    let total = HEADER_SIZE.checked_add(blocks.len())?.checked_add(zipped.len())?;
+    let total = HEADER_SIZE
+        .checked_add(blocks.len())?
+        .checked_add(zipped.len())?;
     let other_files = cache::make_room(path, total, inner.cache_bytes)?;
 
     let mut tmp_os = path.as_os_str().to_os_string();
@@ -760,7 +774,12 @@ fn save_blocks(
     hdr[24..28].copy_from_slice(&compressed_size32.to_ne_bytes());
 
     let write_res = (|| -> std::io::Result<File> {
-        let mut file = File::options().read(true).write(true).create(true).truncate(true).open(&tmp_path)?;
+        let mut file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp_path)?;
         file.write_all(&hdr)?;
         file.write_all(blocks)?;
         file.write_all(zipped)?;
@@ -948,7 +967,11 @@ pub unsafe extern "C" fn TmlAstc_CreateEncoder(
             if fd >= 0 {
                 if unlink(bytes.as_ptr() as *const c_char) == 0 {
                     let file = File::from_raw_fd(fd);
-                    spool = Some(Arc::new(Mutex::new(AstcSpool { file, end: 0, free: BTreeMap::new() })));
+                    spool = Some(Arc::new(Mutex::new(AstcSpool {
+                        file,
+                        end: 0,
+                        free: BTreeMap::new(),
+                    })));
                 } else {
                     close(fd);
                 }
@@ -1078,10 +1101,20 @@ pub unsafe extern "C" fn TmlAstc_Encode(
     let ram_budget = rgba_size - blk_size - size_of::<TmlAstcOriginal>();
     let finish = |file, size, zipped| {
         let data = OriginalData::retain(
-            &enc.live, enc.spool.as_ref(), file, blk_size, size, ram_budget, zipped,
+            &enc.live,
+            enc.spool.as_ref(),
+            file,
+            blk_size,
+            size,
+            ram_budget,
+            zipped,
         );
         if let Some(data) = data {
-            Box::into_raw(Box::new(TmlAstcOriginal { width, height, data }))
+            Box::into_raw(Box::new(TmlAstcOriginal {
+                width,
+                height,
+                data,
+            }))
         } else {
             // Returning no ASTC handle keeps the original RGBA8 texture in FNA3D.
             free(blocks_ptr as *mut c_void);
@@ -1230,9 +1263,9 @@ pub unsafe extern "C" fn TmlAstc_Encode(
             return ptr::null_mut();
         }
 
-        cache_path.as_deref().and_then(|path| {
-            save_blocks(&mut inner, path, content_hash, blocks_slice, &zipped)
-        })
+        cache_path
+            .as_deref()
+            .and_then(|path| save_blocks(&mut inner, path, content_hash, blocks_slice, &zipped))
     };
     finish(cached, comp_size, zipped)
 }
@@ -1291,7 +1324,8 @@ pub unsafe extern "C" fn TmlAstc_Read(
             &mut count,
             zipped_slice.as_ptr(),
             zipped_slice.len() as c_ulong,
-        ) == Z_OK && count as usize == full_bytes
+        ) == Z_OK
+            && count as usize == full_bytes
         {
             1
         } else {
@@ -1340,7 +1374,11 @@ pub unsafe extern "C" fn TmlAstc_Read(
         inflateEnd(&mut stream);
     }
 
-    if ok { 1 } else { 0 }
+    if ok {
+        1
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]
@@ -1349,7 +1387,9 @@ mod tests {
 
     #[test]
     fn content_hash_is_deterministic_and_sensitive() {
-        let data = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+        let data = [
+            1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        ];
         let h1 = compute_content_hash(&data, 4, 4);
         let h2 = compute_content_hash(&data, 4, 4);
         assert_eq!(h1, h2);
@@ -1361,15 +1401,22 @@ mod tests {
 
     #[test]
     fn full_hash_stem_detection_matches_cpp() {
-        assert!(is_full_hash_cache_stem("256x256-0123456789abcdef0123456789abcdef"));
+        assert!(is_full_hash_cache_stem(
+            "256x256-0123456789abcdef0123456789abcdef"
+        ));
         assert!(!is_full_hash_cache_stem("256x256-01234567"));
         assert!(!is_full_hash_cache_stem("no-dash-short"));
     }
 
     #[test]
     fn cache_path_formatting_matches_printf() {
-        let p = format_cache_path("/cache", 512, 256, [0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210])
-            .unwrap();
+        let p = format_cache_path(
+            "/cache",
+            512,
+            256,
+            [0x0123_4567_89ab_cdef, 0xfedc_ba98_7654_3210],
+        )
+        .unwrap();
         assert_eq!(
             p.to_str().unwrap(),
             "/cache/512x256-0123456789abcdeffedcba9876543210.ta6"
@@ -1380,17 +1427,16 @@ mod tests {
     fn cache_hit_skips_spool_and_reads_exact_rgba() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         TEST_GAMEPLAY_CACHE_ONLY.store(false, Ordering::Release);
-        let dir = std::env::temp_dir().join(format!(
-            "tml-astc-test-hit-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("tml-astc-test-hit-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let c_dir = CString::new(dir.to_str().unwrap()).unwrap();
 
         let width = 64;
         let height = 64;
-        let rgba: Vec<u8> = (0..(width * height * 4)).map(|i| ((i * 7 + 13) & 0xFF) as u8).collect();
+        let rgba: Vec<u8> = (0..(width * height * 4))
+            .map(|i| ((i * 7 + 13) & 0xFF) as u8)
+            .collect();
 
         unsafe {
             let enc = TmlAstc_CreateEncoder(c_dir.as_ptr(), 1);
@@ -1414,7 +1460,6 @@ mod tests {
             assert!(matches!((*orig1).data.backing, cache::Backing::Cached(..)));
             TmlAstc_FreeBlocks(blocks);
 
-
             // 2. Cache hit: loads blocks without writing to spool, TmlAstc_Read returns exact RGBA.
             let mut blocks2: *mut u8 = ptr::null_mut();
             let mut block_size2: usize = 0;
@@ -1432,11 +1477,29 @@ mod tests {
             assert_eq!(block_size2, block_size);
             assert!(matches!((*orig2).data.backing, cache::Backing::Cached(..)));
 
-            fs::remove_file(format_cache_path(
-                dir.to_str().unwrap(), width, height, compute_content_hash(&rgba, width, height)
-            ).unwrap()).unwrap();
+            fs::remove_file(
+                format_cache_path(
+                    dir.to_str().unwrap(),
+                    width,
+                    height,
+                    compute_content_hash(&rgba, width, height),
+                )
+                .unwrap(),
+            )
+            .unwrap();
             let mut out = vec![0u8; rgba.len()];
-            assert_eq!(TmlAstc_Read(orig1, 0, 0, width, height, out.as_mut_ptr().cast(), out.len()), 1);
+            assert_eq!(
+                TmlAstc_Read(
+                    orig1,
+                    0,
+                    0,
+                    width,
+                    height,
+                    out.as_mut_ptr().cast(),
+                    out.len()
+                ),
+                1
+            );
             assert_eq!(out, rgba);
             TmlAstc_FreeOriginal(orig1);
             out.fill(0);
@@ -1462,19 +1525,19 @@ mod tests {
     #[test]
     fn gameplay_cache_only_returns_null_on_miss_and_hits_after_bg_warm() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!(
-            "tml-astc-test-bg-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("tml-astc-test-bg-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let c_dir = CString::new(dir.to_str().unwrap()).unwrap();
 
         let width = 64;
         let height = 64;
-        let rgba: Vec<u8> = (0..(width * height * 4)).map(|i| ((i * 11 + 5) & 0xFF) as u8).collect();
+        let rgba: Vec<u8> = (0..(width * height * 4))
+            .map(|i| ((i * 11 + 5) & 0xFF) as u8)
+            .collect();
         let hash = compute_content_hash(&rgba, width as i32, height as i32);
-        let expected_path = format_cache_path(dir.to_str().unwrap(), width as i32, height as i32, hash).unwrap();
+        let expected_path =
+            format_cache_path(dir.to_str().unwrap(), width as i32, height as i32, hash).unwrap();
 
         unsafe {
             let enc = TmlAstc_CreateEncoder(c_dir.as_ptr(), 1);
@@ -1492,7 +1555,10 @@ mod tests {
                 &mut blocks,
                 &mut block_size,
             );
-            assert!(orig_miss.is_null(), "Gameplay miss must not block on sync ASTC encode");
+            assert!(
+                orig_miss.is_null(),
+                "Gameplay miss must not block on sync ASTC encode"
+            );
             assert!(blocks.is_null());
 
             // Wait for background pre-cache worker to write .ta6 file.
@@ -1502,7 +1568,10 @@ mod tests {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            assert!(expected_path.exists(), "Background worker should populate .ta6 cache file");
+            assert!(
+                expected_path.exists(),
+                "Background worker should populate .ta6 cache file"
+            );
 
             // Second lookup during active gameplay hits the .ta6 cache immediately.
             let orig_hit = TmlAstc_Encode(
@@ -1514,7 +1583,10 @@ mod tests {
                 &mut blocks,
                 &mut block_size,
             );
-            assert!(!orig_hit.is_null(), "Gameplay cache hit should return ASTC blocks");
+            assert!(
+                !orig_hit.is_null(),
+                "Gameplay cache hit should return ASTC blocks"
+            );
             assert!(!blocks.is_null());
 
             TmlAstc_FreeBlocks(blocks);

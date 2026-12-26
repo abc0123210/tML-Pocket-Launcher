@@ -236,7 +236,9 @@ impl TextureAtlas {
         }
         if let Some(existing) = self.thumbs.get_mut(&thumb_id) {
             upload_rgba_texture(existing.tex, width, height, rgba);
-            if thumb_id >> 48 == 0x5350 {glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);}
+            if thumb_id >> 48 == 0x5350 {
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            }
             existing.width = width;
             existing.height = height;
             self.thumb_order.retain(|id| *id != thumb_id);
@@ -257,7 +259,9 @@ impl TextureAtlas {
         let mut tex = 0u32;
         glGenTextures(1, &mut tex);
         upload_rgba_texture(tex, width, height, rgba);
-        if thumb_id >> 48 == 0x5350 {glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);}
+        if thumb_id >> 48 == 0x5350 {
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        }
         self.thumbs.insert(thumb_id, IconTex { tex, width, height });
         self.thumb_order.push_back(thumb_id);
     }
@@ -265,7 +269,14 @@ impl TextureAtlas {
     #[cfg(not(target_os = "android"))]
     pub unsafe fn upload_thumb(&mut self, thumb_id: u64, width: i32, height: i32, _rgba: &[u8]) {
         if thumb_id != 0 {
-            self.thumbs.insert(thumb_id, IconTex { tex: 1, width, height });
+            self.thumbs.insert(
+                thumb_id,
+                IconTex {
+                    tex: 1,
+                    width,
+                    height,
+                },
+            );
         }
     }
 
@@ -277,13 +288,18 @@ impl TextureAtlas {
             return false;
         }
         let cached = self.map_path == path && self.map_size == size;
-        if cached && !self.recheck_map { return true; }
+        if cached && !self.recheck_map {
+            return true;
+        }
 
         // Check file versions on state updates, never on each pan or zoom frame.
-        let version = std::fs::metadata(path).ok()
+        let version = std::fs::metadata(path)
+            .ok()
             .and_then(|m| Some((m.len(), m.modified().ok()?)));
         self.recheck_map = false;
-        if cached && version.is_some() && version == self.map_version { return true; }
+        if cached && version.is_some() && version == self.map_version {
+            return true;
+        }
         self.clear_map();
         if self.read_map(path, size).is_err() {
             self.clear_map();
@@ -301,7 +317,9 @@ impl TextureAtlas {
         for i in 0..self.map_tiles {
             if let Some(_tile) = self.thumbs.remove(&(MAP_TEXTURE + i)) {
                 #[cfg(target_os = "android")]
-                unsafe { glDeleteTextures(1, &_tile.tex); }
+                unsafe {
+                    glDeleteTextures(1, &_tile.tex);
+                }
             }
         }
         self.map_tiles = 0;
@@ -311,8 +329,11 @@ impl TextureAtlas {
         use std::io::{ErrorKind, Read};
         let mut input = std::fs::File::open(path)?;
         let pixels = u64::from(w) * u64::from(h);
-        if !(1..=40_000_000).contains(&pixels) || w > 32768 || h > 8192 ||
-            input.metadata()?.len() != pixels * 4 {
+        if !(1..=40_000_000).contains(&pixels)
+            || w > 32768
+            || h > 8192
+            || input.metadata()?.len() != pixels * 4
+        {
             return Err(ErrorKind::InvalidData.into());
         }
         let mut buf = vec![0u8; (MAP_BLOCK * MAP_BLOCK * 4) as usize];
@@ -323,13 +344,21 @@ impl TextureAtlas {
                 let data = &mut buf[..(width * height * 4) as usize];
                 input.read_exact(data)?;
                 #[allow(unused_mut)]
-                let mut tile = IconTex { width, height, tex: 0 };
+                let mut tile = IconTex {
+                    width,
+                    height,
+                    tex: 0,
+                };
                 #[cfg(target_os = "android")]
                 unsafe {
                     glGenTextures(1, &mut tile.tex);
                     upload_rgba_texture(tile.tex, width, height, data);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                    glTexParameteri(
+                        GL_TEXTURE_2D,
+                        GL_TEXTURE_MIN_FILTER,
+                        GL_LINEAR_MIPMAP_LINEAR,
+                    );
                     glGenerateMipmap(GL_TEXTURE_2D);
                 }
                 self.thumbs.insert(MAP_TEXTURE + self.map_tiles, tile);

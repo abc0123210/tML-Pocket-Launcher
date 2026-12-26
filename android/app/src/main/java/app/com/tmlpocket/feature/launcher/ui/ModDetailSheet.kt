@@ -3,6 +3,8 @@ package app.com.tmlpocket.feature.launcher.ui
 import android.content.Intent
 import app.com.tmlpocket.feature.launcher.InstalledModTranslator
 import app.com.tmlpocket.feature.mods.TranslationScope
+import app.com.tmlpocket.feature.mods.TranslationTitle
+import app.com.tmlpocket.feature.mods.isTranslationWorkshopId
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -58,11 +60,96 @@ internal data class ModDetailTarget(
     val initialTab: String = "overview", // "overview" | "comments" | "changes" | "config"
 )
 
+internal data class DetailTranslationInputs(
+    val bodyScope: TranslationScope, val bodyTexts: List<String>,
+    val descriptionScope: TranslationScope, val description: String,
+)
+
+internal fun detailTranslationInputs(
+    title: TranslationTitle, page: String, tab: String, detail: JSONObject?, localMod: JSONObject?,
+    comments: List<JSONObject>, changes: List<JSONObject>,
+): DetailTranslationInputs {
+    // Even an incomplete overview can match item passages. Only descriptions belong to that scene.
+    val bodyScene = when {
+        tab != "overview" -> tab
+        page == "mods" || page == "workshop-resources" -> page
+        else -> "workshop"
+    }
+    val body = buildList {
+        when (tab) {
+            "overview" -> {
+                val features = detail?.optJSONArray("features").storeStrings()
+                addAll(features.ifEmpty { detail?.optJSONArray("tags").storeStrings().take(5) }.take(6))
+                add(detail?.optString("modSide").orEmpty())
+            }
+            "changes" -> changes.forEach { add(it.optString("description")) }
+            "comments" -> comments.forEach { add(it.optString("text")) }
+            else -> Unit
+        }
+    }.filter(String::isNotBlank).distinct()
+    val full = if (detail?.optBoolean("hasFullDescription", false) == true) {
+        detail.optString("fullDescription").takeIf { it.isNotBlank() }
+    } else null
+    val description = full ?: detail?.optString("description")?.takeIf { it.isNotBlank() }
+        ?: localMod?.optString("description").orEmpty()
+    return DetailTranslationInputs(title.pageScope(bodyScene), body,
+        title.scope.copy(scene = "overview", complete = full != null), description)
+}
+
+internal data class DetailDependency(
+    val title: TranslationTitle, val suffix: String = "", val link: Boolean = false,
+) {
+    fun label(translations: TranslationResult, original: Boolean): String {
+        val text = stripTerrariaAndBbCode(if (original) title.source else translations.title(title))
+        if (link) return (if (text.isBlank()) "" else "$text · ") + "Workshop #${title.workshopId} ↗"
+        return text.ifBlank { title.modId } + suffix
+    }
+}
+
+internal fun detailDependencies(
+    local: JSONObject?, detail: JSONObject?, installed: JSONArray?, matches: Map<String, JSONObject?>,
+): List<DetailDependency> {
+    val rows = local?.optJSONArray("dependencies").objects()
+    val references = if (rows.isEmpty()) detail?.tag("modreferences").orEmpty().split(',')
+        .map(String::trim).filter(String::isNotBlank) else emptyList()
+    val byName = mutableMapOf<String, String>()
+    if (rows.isNotEmpty() || references.isNotEmpty()) {
+        for (mod in installed.objects()) {
+            val name = mod.libraryString("id")
+            if (name.isBlank() || mod.libraryString("error").isNotBlank()) continue
+            val key = name.lowercase()
+            // Multiple installed copies are not an unambiguous Workshop match.
+            byName[key] = if (key in byName) "" else mod.libraryString("workshopId").takeIf(::isTranslationWorkshopId)
+                ?: matches[name]?.libraryString("id")?.takeIf(::isTranslationWorkshopId).orEmpty()
+        }
+    }
+    fun title(name: String, source: String, id: String = ""): TranslationTitle {
+        val workshop = id.takeIf(::isTranslationWorkshopId) ?: byName[name.lowercase()].orEmpty()
+        return TranslationTitle(source.ifBlank { name }, workshop, name)
+    }
+    if (rows.isNotEmpty()) return rows.map { dep ->
+        val input = title(dep.libraryString("name"), dep.libraryString("title"), dep.libraryString("workshopId"))
+        DetailDependency(input, " (${dep.optString("status")})")
+    }
+    return buildList {
+        for (reference in references) {
+            val name = reference.substringBefore('@')
+            add(DetailDependency(title(name, name), reference.removePrefix(name)))
+        }
+        // Steam child IDs and mod references are independent lists, not parallel arrays.
+        // An ID alone can resolve a manual name without asking the model to translate an ID.
+        for (id in detail?.optJSONArray("dependencyIds").storeStrings()) {
+            if (isTranslationWorkshopId(id)) add(DetailDependency(TranslationTitle("", id), link = true))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModDetailSheet(
     ui: LauncherUi,
     target: ModDetailTarget,
+    dependencyMatches: Map<String, JSONObject?> = emptyMap(),
     onToggleEnabled: ((String, Boolean) -> Unit)? = null,
     onDeleted: ((String) -> Unit)? = null,
     onClose: () -> Unit,
@@ -79,7 +166,7 @@ internal fun ModDetailSheet(
     val isInstalled = localMod != null
     val isBuiltin = localMod?.optBoolean("builtin") == true
     val workshopId = target.workshopId.ifBlank { target.initialWorkshopItem?.optString("id").orEmpty() }
-    val hasWorkshop = workshopId.matches(Regex("[0-9]{1,20}"))
+    val hasWorkshop = workshopId.matches(Regex("[1-9][0-9]{0,19}"))
 
     var activeTab by rememberSaveable(workshopId, localId) {
         mutableStateOf(
@@ -213,45 +300,44 @@ internal fun ModDetailSheet(
     val rawTitle = detail?.optString("title")?.takeIf { it.isNotBlank() }
         ?: localMod?.optString("title")?.takeIf { it.isNotBlank() }
         ?: localId.ifBlank { workshopId }
-    val description = detail?.optString("fullDescription")?.takeIf { it.isNotBlank() }
-        ?: detail?.optString("description")?.takeIf { it.isNotBlank() }
-        ?: localMod?.optString("description").orEmpty()
-    val translationState by InstalledModTranslator.get(context).state.collectAsState()
+    val translator = InstalledModTranslator.get(context)
+    val translationState by translator.state.collectAsState()
     val translatingEnabled = translationState.activeFor(ui.language) && !ui.launching && !ui.state.optBoolean("gameRunning")
     var original by rememberSaveable(workshopId, localId, translatingEnabled) { mutableStateOf(false) }
     var configResult by remember(workshopId, localId, activeTab) { mutableStateOf(TranslationResult()) }
-    val translationScope = TranslationScope(activeTab, localId.ifBlank {
-        detail?.optJSONArray("tags").storeStrings().firstOrNull { it.startsWith("name:", true) }
-            ?.substringAfter(':').orEmpty()
-    }, workshopId)
+    val modId = localId.ifBlank {
+        if (target.appId == RustStoreState.MODS_APP_ID) detail?.workshopModId().orEmpty().ifBlank {
+            target.initialWorkshopItem?.workshopModId().orEmpty()
+        } else ""
+    }
     // Keep title corrections separate even when the description contains exactly the same text.
     val title = remember(rawTitle) { stripTerrariaAndBbCode(rawTitle) }.ifBlank { localId.ifBlank { workshopId } }
-    val correctedTitle = if (translatingEnabled) translationState.workshopTitles[workshopId] else null
-    val titleResult = if (correctedTitle == null) {
-        rememberTranslationResult(ui, listOf(rawTitle), translationScope.copy(scene = "title"))
-    } else TranslationResult(titles = mapOf(workshopId to correctedTitle))
-    val translatedTitle = titleResult.title(workshopId, rawTitle)
-    val result = rememberTranslationResult(ui, buildList {
-        when (activeTab) {
-            "overview" -> {
-                add(description)
-                val features = detail?.optJSONArray("features").storeStrings()
-                addAll(features.ifEmpty { detail?.optJSONArray("tags").storeStrings().take(5) }.take(6))
-                add(detail?.optString("modSide").orEmpty())
-                localMod?.optJSONArray("dependencies").objects().forEach { add(it.optString("title")) }
-            }
-            "changes" -> changes.forEach { add(it.optString("description")) }
-            "comments" -> comments.forEach { add(it.optString("text")) }
-            else -> Unit
-        }
-    }.filter(String::isNotBlank).distinct(), translationScope)
+    val titleInput = TranslationTitle(rawTitle, workshopId, modId)
+    val installedMods = ui.state.optJSONArray("mods")
+    val dependencies = if (activeTab == "overview") remember(localMod, detail, installedMods, dependencyMatches) {
+        detailDependencies(localMod, detail, installedMods, dependencyMatches)
+    } else emptyList()
+    val titleInputs = remember(titleInput, dependencies) {
+        dependencies.mapTo(linkedSetOf(titleInput)) { it.title }
+    }
+    val titleResult = rememberWorkshopTitles(ui, titleInputs)
+    val translatedTitle = titleResult.title(titleInput)
+    val inputs = remember(titleInput, ui.page, activeTab, detail, localMod, comments, changes) {
+        detailTranslationInputs(titleInput, ui.page, activeTab, detail, localMod, comments, changes)
+    }
+    val result = rememberTranslationResult(ui, inputs.bodyTexts, inputs.bodyScope)
+    // The document must not share a result map with tags or a dependency of the same name.
+    val description = inputs.description
+    val descriptionResult = if (activeTab == "overview" && description.isNotBlank()) {
+        rememberTranslationResult(ui, listOf(description), inputs.descriptionScope)
+    } else TranslationResult()
     val translations = result.display(original)
     val displayTitle = if (original || !translatingEnabled) rawTitle else translatedTitle
     val header = detailTranslationControls(
         enabled = translatingEnabled, workshop = hasWorkshop, overview = activeTab == "overview",
-        original = original, title = titleResult, body = result, config = configResult,
+        original = original, title = titleResult, body = result, config = configResult, description = descriptionResult,
     )
-    var editing by remember(workshopId, activeTab, translatingEnabled) { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<WorkshopReviewSession?>(null) }
     val richTitle = remember(displayTitle, darkSurface, colors.primary) {
         formatTerrariaRichText(displayTitle, darkSurface = darkSurface, accentColor = colors.primary)
     }
@@ -314,7 +400,10 @@ internal fun ModDetailSheet(
                     }
                 }
                 if (header.showCorrection) {
-                    DetailTabButton(ui.t("Correct a translation"), false, btnShape, enabled = !detailLoading) { editing = true }
+                    DetailTabButton(ui.t("Correct a translation"), false, btnShape, enabled = !detailLoading) {
+                        editing = WorkshopReviewSession(inputs.descriptionScope, translationState.effectiveTargetLanguage,
+                            title, stripTerrariaAndBbCode(translatedTitle), description, inputs.descriptionScope.complete)
+                    }
                 }
                 if (header.viewLabel.isNotEmpty()) {
                     DetailTabButton(ui.t(header.viewLabel), false, btnShape, enabled = header.canToggle) { original = !original }
@@ -394,14 +483,12 @@ internal fun ModDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) { actions() }
                     }
-                    if (header.showCorrection && editing) {
-                        key(translationScope, title, description) {
-                            WorkshopTranslationEditor(
-                                ui, translationScope, title, stripTerrariaAndBbCode(translatedTitle), description,
-                                onClose = { editing = false },
-                                onSaved = { editing = false; original = false },
-                            )
-                        }
+                    editing?.let { session ->
+                        WorkshopTranslationEditor(
+                            ui, session, !header.showCorrection || !session.matches(inputs.descriptionScope, translationState.effectiveTargetLanguage),
+                            onClose = { editing = null },
+                            onSaved = { editing = null; original = false },
+                        )
                     }
                 }
 
@@ -812,7 +899,7 @@ internal fun ModDetailSheet(
                                         Text(detailError, fontSize = 12.sp, color = colors.error)
                                     }
 
-                                    val rawDesc = translations[description] ?: description
+                                    val rawDesc = descriptionResult.display(original)[description] ?: description
                                     val formattedDesc = remember(rawDesc, darkSurface, colors.primary) {
                                         formatTerrariaRichText(rawDesc, darkSurface = darkSurface, accentColor = colors.primary)
                                     }
@@ -913,33 +1000,18 @@ internal fun ModDetailSheet(
                                         }
 
                                         // Dependencies / Required Mods
-                                        val localDeps = localMod?.optJSONArray("dependencies").objects().orEmpty()
-                                        val wsDepNames = detail?.optJSONObject("keyValues")?.optString("modreferences")
-                                            ?.split(',')?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-                                        val wsDepIds = detail?.optJSONArray("dependencyIds").storeStrings()
-                                        if (localDeps.isNotEmpty() || wsDepNames.isNotEmpty() || wsDepIds.isNotEmpty()) {
+                                        if (dependencies.isNotEmpty()) {
                                             HorizontalDivider(color = colors.outline)
                                             Text(ui.t("Required Mods"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            localDeps.forEach { dep ->
-                                                val depTitle = stripTerrariaAndBbCode(translations[dep.optString("title")] ?: dep.optString("title", dep.optString("name"))).ifBlank { dep.optString("name") }
+                                            dependencies.forEach { dep ->
                                                 Text(
-                                                    "• $depTitle (${dep.optString("status")})",
+                                                    "• ${dep.label(titleResult, original)}",
+                                                    if (dep.link) Modifier.clickable {
+                                                        ui.open("https://steamcommunity.com/sharedfiles/filedetails/?id=${dep.title.workshopId}")
+                                                    } else Modifier,
                                                     fontSize = 11.sp,
-                                                    color = colors.onSurfaceVariant,
+                                                    color = if (dep.link) colors.primary else colors.onSurfaceVariant,
                                                 )
-                                            }
-                                            if (localDeps.isEmpty()) {
-                                                wsDepNames.forEach { name ->
-                                                    Text("• $name", fontSize = 11.sp, color = colors.onSurfaceVariant)
-                                                }
-                                                wsDepIds.forEach { cid ->
-                                                    Text(
-                                                        "• Workshop #$cid ↗",
-                                                        Modifier.clickable { ui.open("https://steamcommunity.com/sharedfiles/filedetails/?id=$cid") },
-                                                        fontSize = 11.sp,
-                                                        color = colors.primary,
-                                                    )
-                                                }
                                             }
                                         }
                                     }
@@ -1021,7 +1093,7 @@ internal fun ModDetailSheet(
                                                 if (dep != null && dep.satisfiedBy(installed?.optString("version"))) {
                                                     Text("✓ ${ui.t("Installed")}", color = colors.primary)
                                                 } else {
-                                                    StoreWorkshopDownload(ui, dep?.args() ?: params("appId" to target.appId, "id" to workshopId), title)
+                                                    StoreWorkshopDownload(ui, dep?.args() ?: params("appId" to target.appId, "id" to workshopId), title, translationModId = modId)
                                                 }
                                             } else if (isInstalled && !isBuiltin && onToggleEnabled != null) {
                                                 val enabledNow = localMod.optBoolean("enabled")

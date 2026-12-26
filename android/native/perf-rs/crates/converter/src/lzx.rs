@@ -275,7 +275,11 @@ fn tokenize(
         let mut remaining = (read_ext_len(&mut sequences, (descriptor & 15) as usize)? + 4) as i32;
         while remaining > 0 {
             // LZX spans at most 257 bytes and requires at least two.
-            let count = if remaining == 258 { 256 } else { remaining.min(257) };
+            let count = if remaining == 258 {
+                256
+            } else {
+                remaining.min(257)
+            };
             add_match(tokens, distance, count, recent);
             remaining -= count;
         }
@@ -315,8 +319,16 @@ pub fn encode_xnb_lzx(input: &[u8]) -> ConvResult<Vec<u8>> {
         }
         writer.bits(1, 3); // LZX verbatim block.
         writer.bits(frame.len() as u32, 24);
-        write_lengths(&mut writer, &main.lengths[..256], &previous_main.lengths[..256]);
-        write_lengths(&mut writer, &main.lengths[256..], &previous_main.lengths[256..]);
+        write_lengths(
+            &mut writer,
+            &main.lengths[..256],
+            &previous_main.lengths[..256],
+        );
+        write_lengths(
+            &mut writer,
+            &main.lengths[256..],
+            &previous_main.lengths[256..],
+        );
         write_lengths(&mut writer, &lengths.lengths, &previous_lengths.lengths);
         for token in &tokens {
             main.emit(&mut writer, token.symbol as usize);
@@ -326,7 +338,10 @@ pub fn encode_xnb_lzx(input: &[u8]) -> ConvResult<Vec<u8>> {
             writer.bits(token.extra_offset, token.offset_bits as usize);
         }
         let block = writer.finish_in_place();
-        require(block.len() < 0xff00, "LZX block exceeds the XNB frame limit")?;
+        require(
+            block.len() < 0xff00,
+            "LZX block exceeds the XNB frame limit",
+        )?;
         if frame.len() != FRAME_SIZE {
             encoded.push(0xff);
             encoded.push((frame.len() >> 8) as u8);

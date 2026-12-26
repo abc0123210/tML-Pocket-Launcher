@@ -32,19 +32,28 @@ const FONT_READERS: [&str; 8] = [
 ];
 
 fn setup_id(fsb: &[u8]) -> ConvResult<Option<u32>> {
-    require(fsb.len() >= 68 && &fsb[..4] == b"FSB5", "Invalid FSB5 audio header")?;
+    require(
+        fsb.len() >= 68 && &fsb[..4] == b"FSB5",
+        "Invalid FSB5 audio header",
+    )?;
     let mut file_header = Reader::with_pos(fsb, 0x18);
     if file_header.read_u32()? != 0x0f {
         return Ok(None);
     }
     let mut reader = Reader::with_pos(fsb, 60);
     let _ = reader.read_u64()?;
-    require((reader.bytes[60] & 1) != 0, "FSB5 Vorbis setup metadata is missing")?;
+    require(
+        (reader.bytes[60] & 1) != 0,
+        "FSB5 Vorbis setup metadata is missing",
+    )?;
     loop {
         let header = reader.read_u32()?;
         let kind = header >> 25;
         let size = ((header >> 1) & 0x00ff_ffff) as usize;
-        require(size <= reader.bytes.len() - reader.pos, "Invalid FSB5 audio metadata")?;
+        require(
+            size <= reader.bytes.len() - reader.pos,
+            "Invalid FSB5 audio metadata",
+        )?;
         if kind == 0x0b {
             require(size >= 4, "Empty FSB5 Vorbis setup ID")?;
             return Ok(Some(reader.read_u32()?));
@@ -193,7 +202,9 @@ fn decode_fsb(workspace: &Path, fsb: &[u8]) -> ConvResult<Audio> {
     }
     require(rc == 0, "Could not decode FSB5 audio")?;
     require(
-        channels > 0 && !ctx.samples.is_empty() && ctx.samples.len() % ((channels as usize) * 2) == 0,
+        channels > 0
+            && !ctx.samples.is_empty()
+            && ctx.samples.len() % ((channels as usize) * 2) == 0,
         "Truncated PCM frames",
     )?;
     Ok(Audio {
@@ -218,7 +229,11 @@ fn sound_payload(audio: &Audio) -> Vec<u8> {
     output.extend_from_slice(&audio.samples);
     put_le(&mut output, 0, 4);
     put_le(&mut output, 0, 4);
-    put_le(&mut output, (audio.frames() as u64) * 1000 / (audio.rate as u64), 4);
+    put_le(
+        &mut output,
+        (audio.frames() as u64) * 1000 / (audio.rate as u64),
+        4,
+    );
     output
 }
 
@@ -253,7 +268,10 @@ fn music_order(sound_bank: &[u8]) -> ConvResult<Vec<i32>> {
         "Invalid XACT sound bank offsets",
     )?;
     let mut wave_name = Reader::new(slice_bytes(sound_bank, wave_bank as u64, 64)?);
-    require(wave_name.c_string()? == "Wave Bank", "Unexpected XACT wave bank name")?;
+    require(
+        wave_name.c_string()? == "Wave Bank",
+        "Unexpected XACT wave bank name",
+    )?;
 
     let mut order = vec![0i32; simple];
     let mut numbers = HashSet::new();
@@ -273,12 +291,18 @@ fn music_order(sound_bank: &[u8]) -> ConvResult<Vec<i32>> {
         let number: i32 = name[6..]
             .parse()
             .map_err(|_| "Invalid XACT music number".to_string())?;
-        require(number > 0 && numbers.insert(number), "Invalid XACT music number")?;
+        require(
+            number > 0 && numbers.insert(number),
+            "Invalid XACT music number",
+        )?;
         bank.pos = sound;
         require((bank.read_u8()? & 1) == 0, "Unsupported XACT sound type")?;
         bank.pos = sound + 9;
         let slot = bank.read_u16()? as usize;
-        require(bank.read_u8()? == 0 && slot < order.len() && order[slot] == 0, "Invalid XACT wave slot")?;
+        require(
+            bank.read_u8()? == 0 && slot < order.len() && order[slot] == 0,
+            "Invalid XACT wave slot",
+        )?;
         order[slot] = number;
     }
     Ok(order)
@@ -431,50 +455,116 @@ fn convert_music(
 const ATLAS_ALIASES: &[(&str, &str)] = &[
     ("Images/NPC_107.xnb", "TownNPCs/GoblinTinkerer_Default.png"),
     ("Images/NPC_108.xnb", "TownNPCs/Wizard_Default.png"),
-    ("Images/NPC_108_Alt_1.xnb", "TownNPCs/Wizard_Default_Party.png"),
+    (
+        "Images/NPC_108_Alt_1.xnb",
+        "TownNPCs/Wizard_Default_Party.png",
+    ),
     ("Images/NPC_124.xnb", "TownNPCs/Mechanic_Default.png"),
-    ("Images/NPC_124_Alt_1.xnb", "TownNPCs/Mechanic_Default_Party.png"),
+    (
+        "Images/NPC_124_Alt_1.xnb",
+        "TownNPCs/Mechanic_Default_Party.png",
+    ),
     ("Images/NPC_142.xnb", "TownNPCs/Santa_Default.png"),
-    ("Images/NPC_142_Alt_1.xnb", "TownNPCs/Santa_Default_Party.png"),
+    (
+        "Images/NPC_142_Alt_1.xnb",
+        "TownNPCs/Santa_Default_Party.png",
+    ),
     ("Images/NPC_160.xnb", "TownNPCs/Truffle_Default.png"),
     ("Images/NPC_17.xnb", "TownNPCs/Merchant_Default.png"),
     ("Images/NPC_178.xnb", "TownNPCs/Steampunker_Default.png"),
-    ("Images/NPC_178_Alt_1.xnb", "TownNPCs/Steampunker_Default_Party.png"),
-    ("Images/NPC_17_Alt_1.xnb", "TownNPCs/Merchant_Default_Party.png"),
+    (
+        "Images/NPC_178_Alt_1.xnb",
+        "TownNPCs/Steampunker_Default_Party.png",
+    ),
+    (
+        "Images/NPC_17_Alt_1.xnb",
+        "TownNPCs/Merchant_Default_Party.png",
+    ),
     ("Images/NPC_18.xnb", "TownNPCs/Nurse_Default.png"),
-    ("Images/NPC_18_Alt_1.xnb", "TownNPCs/Nurse_Default_Party.png"),
+    (
+        "Images/NPC_18_Alt_1.xnb",
+        "TownNPCs/Nurse_Default_Party.png",
+    ),
     ("Images/NPC_19.xnb", "TownNPCs/ArmsDealer_Default.png"),
     ("Images/NPC_20.xnb", "TownNPCs/Dryad_Default.png"),
     ("Images/NPC_207.xnb", "TownNPCs/DyeTrader_Default.png"),
-    ("Images/NPC_207_Alt_1.xnb", "TownNPCs/DyeTrader_Default_Party.png"),
+    (
+        "Images/NPC_207_Alt_1.xnb",
+        "TownNPCs/DyeTrader_Default_Party.png",
+    ),
     ("Images/NPC_208.xnb", "TownNPCs/PartyGirl_Default.png"),
     ("Images/NPC_209.xnb", "TownNPCs/Cyborg_Default.png"),
-    ("Images/NPC_209_Alt_1.xnb", "TownNPCs/Cyborg_Default_Party.png"),
+    (
+        "Images/NPC_209_Alt_1.xnb",
+        "TownNPCs/Cyborg_Default_Party.png",
+    ),
     ("Images/NPC_22.xnb", "TownNPCs/Guide_Default.png"),
     ("Images/NPC_227.xnb", "TownNPCs/Painter_Default.png"),
-    ("Images/NPC_227_Alt_1.xnb", "TownNPCs/Painter_Default_Party.png"),
+    (
+        "Images/NPC_227_Alt_1.xnb",
+        "TownNPCs/Painter_Default_Party.png",
+    ),
     ("Images/NPC_228.xnb", "TownNPCs/WitchDoctor_Default.png"),
     ("Images/NPC_229.xnb", "TownNPCs/Pirate_Default.png"),
-    ("Images/NPC_229_Alt_1.xnb", "TownNPCs/Pirate_Default_Party.png"),
+    (
+        "Images/NPC_229_Alt_1.xnb",
+        "TownNPCs/Pirate_Default_Party.png",
+    ),
     ("Images/NPC_353.xnb", "TownNPCs/Stylist_Default.png"),
-    ("Images/NPC_353_Alt_1.xnb", "TownNPCs/Stylist_Default_Party.png"),
-    ("Images/NPC_368.xnb", "TownNPCs/TravelingMerchant_Default.png"),
-    ("Images/NPC_368_Alt_1.xnb", "TownNPCs/TravelingMerchant_Default_Party.png"),
+    (
+        "Images/NPC_353_Alt_1.xnb",
+        "TownNPCs/Stylist_Default_Party.png",
+    ),
+    (
+        "Images/NPC_368.xnb",
+        "TownNPCs/TravelingMerchant_Default.png",
+    ),
+    (
+        "Images/NPC_368_Alt_1.xnb",
+        "TownNPCs/TravelingMerchant_Default_Party.png",
+    ),
     ("Images/NPC_369.xnb", "TownNPCs/Angler_Default.png"),
-    ("Images/NPC_369_Alt_1.xnb", "TownNPCs/Angler_Default_Party.png"),
+    (
+        "Images/NPC_369_Alt_1.xnb",
+        "TownNPCs/Angler_Default_Party.png",
+    ),
     ("Images/NPC_37.xnb", "TownNPCs/OldMan_Default.png"),
-    ("Images/NPC_38_Alt_1.xnb", "TownNPCs/Demolitionist_Default_Party.png"),
+    (
+        "Images/NPC_38_Alt_1.xnb",
+        "TownNPCs/Demolitionist_Default_Party.png",
+    ),
     ("Images/NPC_441.xnb", "TownNPCs/TaxCollector_Default.png"),
-    ("Images/NPC_441_Alt_1.xnb", "TownNPCs/TaxCollector_Default_Party.png"),
-    ("Images/NPC_453.xnb", "TownNPCs/SkeletonMerchant_Default.png"),
-    ("Images/NPC_453_Alt_1.xnb", "TownNPCs/SkeletonMerchant_Default_Party.png"),
+    (
+        "Images/NPC_441_Alt_1.xnb",
+        "TownNPCs/TaxCollector_Default_Party.png",
+    ),
+    (
+        "Images/NPC_453.xnb",
+        "TownNPCs/SkeletonMerchant_Default.png",
+    ),
+    (
+        "Images/NPC_453_Alt_1.xnb",
+        "TownNPCs/SkeletonMerchant_Default_Party.png",
+    ),
     ("Images/NPC_54.xnb", "TownNPCs/Clothier_Default.png"),
-    ("Images/NPC_54_Alt_1.xnb", "TownNPCs/Clothier_Default_Party.png"),
+    (
+        "Images/NPC_54_Alt_1.xnb",
+        "TownNPCs/Clothier_Default_Party.png",
+    ),
     ("Images/NPC_588.xnb", "TownNPCs/Golfer_Default.png"),
-    ("Images/NPC_588_Alt_1.xnb", "TownNPCs/Golfer_Default_Party.png"),
+    (
+        "Images/NPC_588_Alt_1.xnb",
+        "TownNPCs/Golfer_Default_Party.png",
+    ),
     ("Images/NPC_633.xnb", "TownNPCs/BestiaryGirl_Default.png"),
-    ("Images/NPC_633_Alt_1.xnb", "TownNPCs/BestiaryGirl_Default_Transformed.png"),
-    ("Images/NPC_633_Alt_2.xnb", "TownNPCs/BestiaryGirl_Default_Transformed.png"),
+    (
+        "Images/NPC_633_Alt_1.xnb",
+        "TownNPCs/BestiaryGirl_Default_Transformed.png",
+    ),
+    (
+        "Images/NPC_633_Alt_2.xnb",
+        "TownNPCs/BestiaryGirl_Default_Transformed.png",
+    ),
     ("Images/NPC_637.xnb", "TownNPCs/Cat_Siamese.png"),
     ("Images/NPC_638.xnb", "TownNPCs/Dog_Labrador.png"),
     ("Images/NPC_656.xnb", "TownNPCs/Bunny_White.png"),
@@ -544,7 +634,8 @@ fn shared_palette_texture(
     let background = BACKGROUND_PALETTE_SOURCES
         .iter()
         .find(|&&(dp, _)| dp == item.path);
-    let water = item.path.starts_with("Images/Misc/water_") && item.width == 48 && item.height == 1360;
+    let water =
+        item.path.starts_with("Images/Misc/water_") && item.width == 48 && item.height == 1360;
     require(background.is_some() || water, "Missing PE atlas image")?;
     let source_name = if water {
         "misc/water_0.png"
@@ -569,10 +660,17 @@ fn shared_palette_texture(
     )?;
     let extend_bottom =
         item.path == "Images/Background_208.xnb" && indices.height == 400 && item.height == 464;
-    require(indices.height == item.height || extend_bottom, "Unexpected shared PE atlas height")?;
+    require(
+        indices.height == item.height || extend_bottom,
+        "Unexpected shared PE atlas height",
+    )?;
 
     let mut result = Image::new(item.width, item.height)?;
-    for (idx_px, dst_px) in indices.rgba.chunks_exact(4).zip(result.rgba.chunks_exact_mut(4)) {
+    for (idx_px, dst_px) in indices
+        .rgba
+        .chunks_exact(4)
+        .zip(result.rgba.chunks_exact_mut(4))
+    {
         let pal_off = palette.offset(idx_px[3] as i32, 0);
         dst_px.copy_from_slice(&palette.rgba[pal_off..pal_off + 4]);
     }
@@ -600,7 +698,10 @@ fn repack_sunflower(image: &Image) -> ConvResult<Image> {
     const FRAMES: i32 = 19;
     const MOBILE_FRAME_HEIGHT: i32 = 54;
     const TARGET_FRAME_HEIGHT: i32 = 53;
-    require(image.width == 52 && image.height == 1028, "Unexpected PE sunflower frame layout")?;
+    require(
+        image.width == 52 && image.height == 1028,
+        "Unexpected PE sunflower frame layout",
+    )?;
     let mut result = Image::new(image.width, FRAMES * TARGET_FRAME_HEIGHT)?;
     let check_padding = |row: i32| -> ConvResult<()> {
         for x in 0..image.width {
@@ -828,7 +929,10 @@ impl TexturePack {
         )?;
         require(
             item.path.ends_with(".xnb")
-                && !item.path.bytes().any(|b| matches!(b, b'\t' | b'\r' | b'\n')),
+                && !item
+                    .path
+                    .bytes()
+                    .any(|b| matches!(b, b'\t' | b'\r' | b'\n')),
             "Invalid texture inventory path",
         )?;
         self.compressed.resize(raw.len() - 1, 0);
@@ -849,8 +953,14 @@ impl TexturePack {
             .write_all(record)
             .map_err(|e| format!("Failed to write texture pack: {e}"))?;
         let stem = &item.path[..item.path.len() - 4];
-        writeln!(self.index, "{stem}\t{}\t{}\t{}", self.offset, record.len(), raw.len())
-            .map_err(|e| format!("Failed to write texture pack index: {e}"))?;
+        writeln!(
+            self.index,
+            "{stem}\t{}\t{}\t{}",
+            self.offset,
+            record.len(),
+            raw.len()
+        )
+        .map_err(|e| format!("Failed to write texture pack index: {e}"))?;
         self.offset += record.len() as u64;
         Ok(())
     }
@@ -957,8 +1067,12 @@ pub fn convert(
     let control_recipes = workspace.join("control-recipes");
     let mut control_sprites = 0i32;
     if !packing && control_recipes.is_file() {
-        control_sprites =
-            extract_control_art(&unity, &regions, &control_recipes, &output.join("mobile-controls"))?;
+        control_sprites = extract_control_art(
+            &unity,
+            &regions,
+            &control_recipes,
+            &output.join("mobile-controls"),
+        )?;
         purge_native_heap();
     }
 
@@ -968,7 +1082,10 @@ pub fn convert(
         if !item.path.starts_with("Images/") {
             continue;
         }
-        let mobile = format!("content/{}", item.path[..item.path.len() - 4].to_ascii_lowercase());
+        let mobile = format!(
+            "content/{}",
+            item.path[..item.path.len() - 4].to_ascii_lowercase()
+        );
         if matches!(unity.assets.get(&mobile), Some(a) if a.asset_type == ASSET_TEXTURE) {
             continue;
         }
@@ -1021,7 +1138,10 @@ pub fn convert(
     for (step, &item_idx) in order.iter().enumerate() {
         progress.report("assets", step, order.len())?;
         let item = &required[item_idx];
-        let mobile = format!("content/{}", item.path[..item.path.len() - 4].to_ascii_lowercase());
+        let mobile = format!(
+            "content/{}",
+            item.path[..item.path.len() - 4].to_ascii_lowercase()
+        );
         let asset: Option<UnityAsset> = unity.assets.get(&mobile).copied();
 
         let item_res = (|| -> ConvResult<()> {
@@ -1056,7 +1176,9 @@ pub fn convert(
                         if !unity.assets.contains_key(&chosen.sheet) {
                             shared_palette_texture(&unity, &regions, chosen, item)?
                         } else {
-                            if let Some(pos) = sheets.iter().position(|(name, _)| name == &chosen.sheet) {
+                            if let Some(pos) =
+                                sheets.iter().position(|(name, _)| name == &chosen.sheet)
+                            {
                                 let entry = sheets.remove(pos);
                                 sheets.insert(0, entry);
                             } else {
@@ -1144,13 +1266,21 @@ pub fn convert(
                         && image.height == 180
                     {
                         let rest = &path[18..];
-                        let slash = rest.find('/').ok_or_else(|| "Unknown minimap theme".to_string())?;
+                        let slash = rest
+                            .find('/')
+                            .ok_or_else(|| "Unknown minimap theme".to_string())?;
                         let theme = &rest[..slash];
                         let &(_, mobile_opening, target_opening) = MINIMAP_LAYOUTS
                             .iter()
                             .find(|&&(name, _, _)| name == theme)
                             .ok_or_else(|| "Unknown minimap theme".to_string())?;
-                        image = fit_slices(&image, item.width, item.height, mobile_opening, target_opening)?;
+                        image = fit_slices(
+                            &image,
+                            item.width,
+                            item.height,
+                            mobile_opening,
+                            target_opening,
+                        )?;
                     }
                 }
 
@@ -1186,7 +1316,12 @@ pub fn convert(
                         samples: vec![0u8; 220 * 2],
                     }
                 };
-                write_xnb(&content.join(&item.path), &SOUND_READERS, &sound_payload(&audio), false)?;
+                write_xnb(
+                    &content.join(&item.path),
+                    &SOUND_READERS,
+                    &sound_payload(&audio),
+                    false,
+                )?;
                 sounds += 1;
             } else {
                 let payload = font_payload(&unity, &mobile)?;
@@ -1254,7 +1389,9 @@ mod tests {
         assert!(is_map_mode_icon("Images/Map_0.xnb"));
         assert!(is_map_mode_icon("Images/Map_7.xnb"));
         assert!(!is_map_mode_icon("Images/Map_8.xnb"));
-        assert!(is_minimap_zoom_button("Images/UI/Minimap/Default/MinimapButton_ZoomIn.xnb"));
+        assert!(is_minimap_zoom_button(
+            "Images/UI/Minimap/Default/MinimapButton_ZoomIn.xnb"
+        ));
         assert!(is_panel("Images/Chat_Back.xnb"));
     }
 }

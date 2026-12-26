@@ -11,8 +11,8 @@ mod ui_home;
 mod ui_library;
 mod ui_saves;
 mod ui_settings;
-mod ui_store;
 mod ui_steam;
+mod ui_store;
 mod ui_widgets;
 
 use core::ffi::c_void;
@@ -56,7 +56,10 @@ pub unsafe extern "C" fn tml_ui_destroy(engine: *mut RustUiEngine) {
 
 /// Transfers ownership of `native_window` (`ANativeWindow*`, or null to detach surface).
 #[no_mangle]
-pub unsafe extern "C" fn tml_ui_set_window(engine: *mut RustUiEngine, native_window: *mut c_void) -> i32 {
+pub unsafe extern "C" fn tml_ui_set_window(
+    engine: *mut RustUiEngine,
+    native_window: *mut c_void,
+) -> i32 {
     if engine.is_null() {
         return 0;
     }
@@ -71,13 +74,21 @@ pub unsafe extern "C" fn tml_ui_set_window(engine: *mut RustUiEngine, native_win
 #[no_mangle]
 #[cfg(target_os = "android")]
 pub unsafe extern "C" fn tml_ui_set_wallpaper(
-    engine: *mut RustUiEngine, texture: u32, aspect: f32, transform: *const f32,
+    engine: *mut RustUiEngine,
+    texture: u32,
+    aspect: f32,
+    transform: *const f32,
 ) -> i32 {
     (!engine.is_null() && (*engine).renderer.set_wallpaper(texture, aspect, transform)) as i32
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn tml_ui_resize(engine: *mut RustUiEngine, width: i32, height: i32, density: f32) {
+pub unsafe extern "C" fn tml_ui_resize(
+    engine: *mut RustUiEngine,
+    width: i32,
+    height: i32,
+    density: f32,
+) {
     if engine.is_null() {
         return;
     }
@@ -120,7 +131,11 @@ pub unsafe extern "C" fn tml_ui_upload_thumb(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn tml_ui_set_state(engine: *mut RustUiEngine, data: *const u8, len: i32) -> i32 {
+pub unsafe extern "C" fn tml_ui_set_state(
+    engine: *mut RustUiEngine,
+    data: *const u8,
+    len: i32,
+) -> i32 {
     if engine.is_null() || data.is_null() || len <= 0 {
         return 0;
     }
@@ -157,7 +172,11 @@ pub unsafe extern "C" fn tml_ui_back(engine: *mut RustUiEngine) -> i32 {
     if engine.is_null() {
         return 0;
     }
-    if (*engine).controller.on_back() { 1 } else { 0 }
+    if (*engine).controller.on_back() {
+        1
+    } else {
+        0
+    }
 }
 
 /// Phase A of a frame: advance animations & build layout/draw list.
@@ -178,7 +197,11 @@ pub unsafe extern "C" fn tml_ui_prepare_frame(engine: *mut RustUiEngine, dt_secs
     let d = e.renderer.density;
     e.controller
         .build_frame(w, h, d, dt_secs, &mut e.atlas, &mut e.draw_list);
-    if e.atlas.has_pending_requests() { 1 } else { 0 }
+    if e.atlas.has_pending_requests() {
+        1
+    } else {
+        0
+    }
 }
 
 /// Returns `1` if the UI has active animations or pending work requiring another VSync frame,
@@ -385,11 +408,24 @@ mod tests {
     fn ui_batcher_merges_compatible_quads_and_splits_on_state_boundaries() {
         let mut atlas = TextureAtlas::new();
         atlas.text_tex = 42;
-        atlas.icons[0] = atlas::IconTex { tex: 7, width: 32, height: 32 };
-        atlas.icons[1] = atlas::IconTex { tex: 8, width: 32, height: 32 };
+        atlas.icons[0] = atlas::IconTex {
+            tex: 7,
+            width: 32,
+            height: 32,
+        };
+        atlas.icons[1] = atlas::IconTex {
+            tex: 8,
+            width: 32,
+            height: 32,
+        };
 
         let mut list = DrawList::new();
-        list.rect_rounded(renderer::Rect::new(0.0, 0.0, 100.0, 40.0), 8.0, 2.0, state::Rgba::WHITE);
+        list.rect_rounded(
+            renderer::Rect::new(0.0, 0.0, 100.0, 40.0),
+            8.0,
+            2.0,
+            state::Rgba::WHITE,
+        );
         list.ops.push(renderer::DrawOp::Text {
             rect: renderer::Rect::new(10.0, 10.0, 50.0, 16.0),
             u0: 0.0,
@@ -407,12 +443,29 @@ mod tests {
             color: state::Rgba::WHITE,
         });
         // Different texture forces a new batch.
-        list.icon(renderer::Rect::new(0.0, 50.0, 24.0, 24.0), 0, state::Rgba::WHITE);
-        list.icon(renderer::Rect::new(30.0, 50.0, 24.0, 24.0), 0, state::Rgba::WHITE);
-        list.icon(renderer::Rect::new(60.0, 50.0, 24.0, 24.0), 1, state::Rgba::WHITE);
+        list.icon(
+            renderer::Rect::new(0.0, 50.0, 24.0, 24.0),
+            0,
+            state::Rgba::WHITE,
+        );
+        list.icon(
+            renderer::Rect::new(30.0, 50.0, 24.0, 24.0),
+            0,
+            state::Rgba::WHITE,
+        );
+        list.icon(
+            renderer::Rect::new(60.0, 50.0, 24.0, 24.0),
+            1,
+            state::Rgba::WHITE,
+        );
         // Scissor splits batches.
         list.push_scissor(renderer::Rect::new(0.0, 0.0, 200.0, 200.0));
-        list.rect_rounded(renderer::Rect::new(5.0, 5.0, 20.0, 20.0), 4.0, 2.0, state::Rgba::WHITE);
+        list.rect_rounded(
+            renderer::Rect::new(5.0, 5.0, 20.0, 20.0),
+            4.0,
+            2.0,
+            state::Rgba::WHITE,
+        );
         list.pop_scissor();
 
         let mut verts = Vec::new();

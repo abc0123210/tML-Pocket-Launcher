@@ -32,7 +32,7 @@ internal object WorkshopReview {
 
     /** Group adjacent prose, never headings, bullets or markup. A new heading establishes the section topic. */
     fun blocks(source: String): List<Pair<String, String>> {
-        if (source.length > 65536 || !source.contains('\n') || source.contains("[code]", true)) {
+        if (!source.contains('\n') || source.contains("[code]", true)) {
             return listOf(source to topic(source))
         }
         val document = topic(source)
@@ -91,7 +91,15 @@ internal object WorkshopReview {
         add(value.length)
     }
 
-    fun needsReview(source: String, target: String): Boolean {
+    /** Only automatic prose is subject to this filter. Never discard a reviewed correction. */
+    fun cacheable(scene: String, language: String, source: String, target: String): Boolean =
+        when (scene) {
+            "overview", "textures", "changes" -> !needsReview(source, target, language)
+            else -> true
+        }
+
+    fun needsReview(source: String, target: String, language: String = "zh-Hans"): Boolean {
+        if (language != "zh-Hans") return false
         if (source.length > 65536 || target.length > 131072 || target.isBlank()) return true
         fun tokens(text: String, pattern: Regex) = pattern.findAll(text).map { it.value.trim() }.toList()
         if (tokens(source, listTokens) != tokens(target, listTokens) ||

@@ -47,14 +47,8 @@ type PfnVkEnumeratePhysicalDevices =
     unsafe extern "C" fn(VkInstance, *mut u32, *mut VkPhysicalDevice) -> VkResult;
 type PfnVkGetPhysicalDeviceProperties =
     unsafe extern "C" fn(VkPhysicalDevice, *mut VkPhysicalDeviceProperties);
-type PfnVkAcquireNextImageKHR = unsafe extern "C" fn(
-    VkDevice,
-    VkSwapchainKHR,
-    u64,
-    VkSemaphore,
-    VkFence,
-    *mut u32,
-) -> VkResult;
+type PfnVkAcquireNextImageKHR =
+    unsafe extern "C" fn(VkDevice, VkSwapchainKHR, u64, VkSemaphore, VkFence, *mut u32) -> VkResult;
 type PfnVkAcquireNextImage2KHR =
     unsafe extern "C" fn(VkDevice, *const c_void, *mut u32) -> VkResult;
 type PfnVkQueuePresentKHR = unsafe extern "C" fn(VkQueue, *const c_void) -> VkResult;
@@ -138,26 +132,50 @@ extern "C" {
         user_mapping_handle: *mut *mut c_void,
     ) -> *mut c_void;
     fn adrenotools_set_turbo(turbo: bool);
-    fn SDL_SetHintWithPriority(
-        name: *const c_char,
-        value: *const c_char,
-        priority: c_int,
-    ) -> bool;
+    fn SDL_SetHintWithPriority(name: *const c_char, value: *const c_char, priority: c_int) -> bool;
 }
 
 #[cfg(not(target_os = "android"))]
 #[allow(non_snake_case)]
 mod stubs {
     use super::*;
-    pub unsafe fn __android_log_write(_p: c_int, _t: *const c_char, _m: *const c_char) -> c_int { 0 }
-    pub unsafe fn dlsym(_h: *mut c_void, _s: *const c_char) -> *mut c_void { ptr::null_mut() }
-    pub unsafe fn dlclose(_h: *mut c_void) -> c_int { 0 }
-    pub unsafe fn dl_iterate_phdr(_cb: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int, _d: *mut c_void) -> c_int { 0 }
-    pub unsafe fn open(_p: *const c_char, _f: c_int) -> c_int { -1 }
-    pub unsafe fn close(_fd: c_int) -> c_int { 0 }
-    pub unsafe fn adrenotools_open_libvulkan(_m: c_int, _f: c_int, _t: *const c_char, _h: *const c_char, _c: *const c_char, _n: *const c_char, _r: *const c_char, _u: *mut *mut c_void) -> *mut c_void { ptr::null_mut() }
+    pub unsafe fn __android_log_write(_p: c_int, _t: *const c_char, _m: *const c_char) -> c_int {
+        0
+    }
+    pub unsafe fn dlsym(_h: *mut c_void, _s: *const c_char) -> *mut c_void {
+        ptr::null_mut()
+    }
+    pub unsafe fn dlclose(_h: *mut c_void) -> c_int {
+        0
+    }
+    pub unsafe fn dl_iterate_phdr(
+        _cb: unsafe extern "C" fn(*mut DlPhdrInfo, usize, *mut c_void) -> c_int,
+        _d: *mut c_void,
+    ) -> c_int {
+        0
+    }
+    pub unsafe fn open(_p: *const c_char, _f: c_int) -> c_int {
+        -1
+    }
+    pub unsafe fn close(_fd: c_int) -> c_int {
+        0
+    }
+    pub unsafe fn adrenotools_open_libvulkan(
+        _m: c_int,
+        _f: c_int,
+        _t: *const c_char,
+        _h: *const c_char,
+        _c: *const c_char,
+        _n: *const c_char,
+        _r: *const c_char,
+        _u: *mut *mut c_void,
+    ) -> *mut c_void {
+        ptr::null_mut()
+    }
     pub unsafe fn adrenotools_set_turbo(_t: bool) {}
-    pub unsafe fn SDL_SetHintWithPriority(_n: *const c_char, _v: *const c_char, _p: c_int) -> bool { false }
+    pub unsafe fn SDL_SetHintWithPriority(_n: *const c_char, _v: *const c_char, _p: c_int) -> bool {
+        false
+    }
 }
 #[cfg(not(target_os = "android"))]
 use stubs::*;
@@ -215,7 +233,14 @@ unsafe extern "C" fn acquire_next_image_wrapper(
         return VK_ERROR_INITIALIZATION_FAILED;
     }
     let func: PfnVkAcquireNextImageKHR = std::mem::transmute(raw);
-    normalize_suboptimal(func(device, swapchain, timeout, semaphore, fence, image_index))
+    normalize_suboptimal(func(
+        device,
+        swapchain,
+        timeout,
+        semaphore,
+        fence,
+        image_index,
+    ))
 }
 
 unsafe extern "C" fn acquire_next_image2_wrapper(
@@ -262,11 +287,15 @@ unsafe extern "C" fn get_device_proc_addr_wrapper(
     match CStr::from_ptr(name).to_bytes() {
         b"vkAcquireNextImageKHR" => {
             REAL_ACQUIRE_NEXT_IMAGE.store(f as *mut c_void, Ordering::Release);
-            Some(std::mem::transmute(acquire_next_image_wrapper as *const c_void))
+            Some(std::mem::transmute(
+                acquire_next_image_wrapper as *const c_void,
+            ))
         }
         b"vkAcquireNextImage2KHR" => {
             REAL_ACQUIRE_NEXT_IMAGE2.store(f as *mut c_void, Ordering::Release);
-            Some(std::mem::transmute(acquire_next_image2_wrapper as *const c_void))
+            Some(std::mem::transmute(
+                acquire_next_image2_wrapper as *const c_void,
+            ))
         }
         b"vkQueuePresentKHR" => {
             REAL_QUEUE_PRESENT.store(f as *mut c_void, Ordering::Release);
@@ -286,8 +315,10 @@ unsafe extern "C" fn create_instance_wrapper(
         return VK_ERROR_INITIALIZATION_FAILED;
     }
     let proc: PfnVkGetInstanceProcAddr = std::mem::transmute(raw_proc);
-    let Some(create_fn) = proc(ptr::null_mut(), b"vkCreateInstance\0".as_ptr() as *const c_char)
-    else {
+    let Some(create_fn) = proc(
+        ptr::null_mut(),
+        b"vkCreateInstance\0".as_ptr() as *const c_char,
+    ) else {
         return VK_ERROR_INITIALIZATION_FAILED;
     };
     let real_create: PfnVkCreateInstance = std::mem::transmute(create_fn);
@@ -338,8 +369,13 @@ pub unsafe extern "C" fn vkGetInstanceProcAddr(
         return None;
     }
     let proc: PfnVkGetInstanceProcAddr = std::mem::transmute(raw_proc);
-    if instance.is_null() && !name.is_null() && CStr::from_ptr(name).to_bytes() == b"vkCreateInstance" {
-        return Some(std::mem::transmute(create_instance_wrapper as *const c_void));
+    if instance.is_null()
+        && !name.is_null()
+        && CStr::from_ptr(name).to_bytes() == b"vkCreateInstance"
+    {
+        return Some(std::mem::transmute(
+            create_instance_wrapper as *const c_void,
+        ));
     }
     let func = proc(instance, name);
     let Some(f) = func else {
@@ -351,15 +387,21 @@ pub unsafe extern "C" fn vkGetInstanceProcAddr(
     match CStr::from_ptr(name).to_bytes() {
         b"vkGetDeviceProcAddr" => {
             REAL_GET_DEVICE_PROC_ADDR.store(f as *mut c_void, Ordering::Release);
-            Some(std::mem::transmute(get_device_proc_addr_wrapper as *const c_void))
+            Some(std::mem::transmute(
+                get_device_proc_addr_wrapper as *const c_void,
+            ))
         }
         b"vkAcquireNextImageKHR" => {
             REAL_ACQUIRE_NEXT_IMAGE.store(f as *mut c_void, Ordering::Release);
-            Some(std::mem::transmute(acquire_next_image_wrapper as *const c_void))
+            Some(std::mem::transmute(
+                acquire_next_image_wrapper as *const c_void,
+            ))
         }
         b"vkAcquireNextImage2KHR" => {
             REAL_ACQUIRE_NEXT_IMAGE2.store(f as *mut c_void, Ordering::Release);
-            Some(std::mem::transmute(acquire_next_image2_wrapper as *const c_void))
+            Some(std::mem::transmute(
+                acquire_next_image2_wrapper as *const c_void,
+            ))
         }
         b"vkQueuePresentKHR" => {
             REAL_QUEUE_PRESENT.store(f as *mut c_void, Ordering::Release);
@@ -409,8 +451,10 @@ fn library_loaded(path: &str) -> bool {
 }
 
 unsafe fn check_device(proc: PfnVkGetInstanceProcAddr, driver_path: &str) -> bool {
-    let Some(create_raw) = proc(ptr::null_mut(), b"vkCreateInstance\0".as_ptr() as *const c_char)
-    else {
+    let Some(create_raw) = proc(
+        ptr::null_mut(),
+        b"vkCreateInstance\0".as_ptr() as *const c_char,
+    ) else {
         return false;
     };
     let create: PfnVkCreateInstance = std::mem::transmute(create_raw);

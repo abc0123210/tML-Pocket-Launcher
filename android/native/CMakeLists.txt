@@ -2,17 +2,21 @@ cmake_minimum_required(VERSION 3.22.1)
 project(main LANGUAGES C CXX)
 
 # Rust performance crates (zero external dependencies; builds offline).
-find_program(TML_CARGO_EXECUTABLE cargo
-    HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin"
-    NO_CMAKE_FIND_ROOT_PATH
-    REQUIRED
-)
+if(NOT TML_CARGO_EXECUTABLE)
+    find_program(TML_CARGO_EXECUTABLE cargo
+        HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin"
+        NO_CMAKE_FIND_ROOT_PATH
+        REQUIRED
+    )
+endif()
 get_filename_component(TML_CARGO_BIN_DIR "${TML_CARGO_EXECUTABLE}" DIRECTORY)
-find_program(TML_RUSTC_EXECUTABLE rustc
-    HINTS "${TML_CARGO_BIN_DIR}" "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin"
-    NO_CMAKE_FIND_ROOT_PATH
-    REQUIRED
-)
+if(NOT TML_RUSTC_EXECUTABLE)
+    find_program(TML_RUSTC_EXECUTABLE rustc
+        HINTS "${TML_CARGO_BIN_DIR}" "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin"
+        NO_CMAKE_FIND_ROOT_PATH
+        REQUIRED
+    )
+endif()
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(TML_RUST_TARGET "aarch64-linux-android")
 elseif(ANDROID_ABI STREQUAL "armeabi-v7a")

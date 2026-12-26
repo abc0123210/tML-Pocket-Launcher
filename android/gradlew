@@ -172,6 +172,20 @@ if [ "$cygwin" = "true" -o "$msys" = "true" ] ; then
     esac
 fi
 
+# AGP reads this override as a project property, not an SDK local property.
+# Linux ARM hosts can opt in to a local executable without changing other builds.
+if [ "$(uname -s):$(uname -m)" = Linux:aarch64 ] && [ -r "$APP_HOME/local.properties" ]; then
+    aapt2=$(sed -n 's/^android\.aapt2FromMavenOverride=//p' "$APP_HOME/local.properties" | tail -n 1)
+    for arg do
+        case "$arg" in
+            *android.aapt2FromMavenOverride=*) aapt2= ;;
+        esac
+    done
+    if [ -f "$aapt2" ] && [ -x "$aapt2" ]; then
+        set -- "-Pandroid.aapt2FromMavenOverride=$aapt2" "$@"
+    fi
+fi
+
 # Escape application args
 save () {
     for i do printf %s\\n "$i" | sed "s/'/'\\\\''/g;1s/^/'/;\$s/\$/' \\\\/" ; done

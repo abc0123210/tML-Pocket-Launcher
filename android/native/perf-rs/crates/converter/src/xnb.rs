@@ -52,7 +52,10 @@ fn seven_bit(out: &mut Vec<u8>, mut size: usize) {
 }
 
 fn character(out: &mut Vec<u8>, code: u16) -> ConvResult<()> {
-    require(code < 0xd800 || code >= 0xe000, "Unsupported font character")?;
+    require(
+        code < 0xd800 || code >= 0xe000,
+        "Unsupported font character",
+    )?;
     if code < 128 {
         out.push(code as u8);
     } else if code < 2048 {
@@ -66,12 +69,7 @@ fn character(out: &mut Vec<u8>, code: u16) -> ConvResult<()> {
     Ok(())
 }
 
-pub fn write_xnb(
-    path: &Path,
-    readers: &[&str],
-    payload: &[u8],
-    compress: bool,
-) -> ConvResult<()> {
+pub fn write_xnb(path: &Path, readers: &[&str], payload: &[u8], compress: bool) -> ConvResult<()> {
     let mut header = Vec::with_capacity(if compress { payload.len() + 256 } else { 256 });
     seven_bit(&mut header, readers.len());
     for &reader in readers {
@@ -120,7 +118,15 @@ pub fn write_xnb(
 
 pub fn texture_payload(mut image: Image, format: TextureFormat) -> Vec<u8> {
     let mut payload = Vec::with_capacity(20 + image.rgba.len());
-    put_le(&mut payload, if format == TextureFormat::RawImage { 1 } else { 0 }, 4);
+    put_le(
+        &mut payload,
+        if format == TextureFormat::RawImage {
+            1
+        } else {
+            0
+        },
+        4,
+    );
     put_le(&mut payload, image.width as u64, 4);
     put_le(&mut payload, image.height as u64, 4);
     if format == TextureFormat::Xnb {
@@ -173,7 +179,11 @@ pub fn read_atlas_regions(unity: &UnityResources) -> ConvResult<Regions> {
             let divisor = blob.read_u16()? as i32;
             let frame_width = blob.read_u16()? as i32;
             let frame_height = blob.read_u16()? as i32;
-            if sheet >= sheets || (divisor != 1 && divisor != 2 && divisor != 4) || width == 0 || height == 0 {
+            if sheet >= sheets
+                || (divisor != 1 && divisor != 2 && divisor != 4)
+                || width == 0
+                || height == 0
+            {
                 break;
             }
             let mut region = Region {

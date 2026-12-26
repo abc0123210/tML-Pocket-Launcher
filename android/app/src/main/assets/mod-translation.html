@@ -3,8 +3,23 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; connect-src 'self' blob:; worker-src blob:">
 <script>
 "use strict";
-const pair = {from: "en", to: "zh"};
-let worker, resolveCall, rejectCall, nextId = 0, ready;
+let pair, model, strategy, policyEntry, activeId, configured = false;
+window.configure = spec => {
+    if (pair) throw Error('Immutable model');
+    pair = {from: 'en', to: spec.language === 'zh-Hans' ? 'zh' : spec.language};
+    model = spec.model;
+    strategy = spec.policy;
+    policyEntry = spec.policyEntry || '';
+    if (strategy === 'pinned-js' && !/^engine\/[A-Za-z0-9._-]+\.js$/.test(policyEntry)) {
+        throw Error('Missing approved policy entry');
+    }
+    if (strategy !== 'pinned-js' && policyEntry) throw Error('Unexpected policy entry');
+    configured = true;
+    return true;
+};
+window.isConfigured = () => configured;
+let worker, nextId = 0, ready;
+const pending = new Map();
 let result = null;
 
 async function localFile(path) {
@@ -15,9 +30,9 @@ async function localFile(path) {
 
 function call(name, args, buffers = []) {
     return new Promise((resolve, reject) => {
-        resolveCall = resolve;
-        rejectCall = reject;
-        worker.postMessage({id: ++nextId, name, args}, buffers);
+        const id = ++nextId;
+        pending.set(id, {resolve, reject});
+        worker.postMessage({id, name, args}, buffers);
     });
 }
 
@@ -30,16 +45,19 @@ async function initialize() {
         .replace("self.importScripts('bergamot-translator-worker.js')", "self.importScripts(" + JSON.stringify(glue) + ")");
     worker = new Worker(URL.createObjectURL(new Blob([code], {type: "text/javascript"})));
     worker.onmessage = ({data}) => {
-        if (data.id !== nextId) return;
-        if (data.error) rejectCall(Error("Model operation failed"));
-        else resolveCall(data.result);
+        const call = pending.get(data.id);
+        if (!call) return;
+        pending.delete(data.id);
+        if (data.error) call.reject(Error("Model operation failed"));
+        else call.resolve(data.result);
     };
-    worker.onerror = () => rejectCall(Error("Model worker failed"));
+    worker.onerror = () => {
+        for (const call of pending.values()) call.reject(Error("Model worker failed"));
+        pending.clear();
+    };
     await call("initialize", [{cacheSize: 2048}]);
-    const directory = "models/Mozilla-v2.2/";
-    const buffers = await Promise.all(["model.enzh.intgemm.alphas.bin", "lex.50.50.enzh.s2t.bin",
-        "srcvocab.enzh.spm", "trgvocab.enzh.spm"].map(async name =>
-            (await localFile(directory + name)).arrayBuffer()));
+    const buffers = await Promise.all([model.weights, model.shortlist, ...model.vocabs].map(async path =>
+        (await localFile(path)).arrayBuffer()));
     await call("loadTranslationModel", [pair, {model: buffers[0], shortlist: buffers[1], vocabs: buffers.slice(2)}], buffers);
 }
 
@@ -47,7 +65,7 @@ let pipeline;
 async function loadPolicy() {
     await new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = '/engine/offline.js';
+        script.src = '/' + policyEntry;
         script.onload = resolve;
         script.onerror = reject;
         document.head.appendChild(script);
@@ -61,14 +79,73 @@ async function infer(strings) {
     const items = await call('translate', [{models: [pair], texts}]);
     return items.map(item => item.target.text);
 }
-window.submitBatch = async (id, strings, scope, packaged) => {
+// Retry prose only, through the same reviewed policy. Smaller batches avoid padding short
+// sentences to the longest paragraph. Never expose the temporary identifiers to callers.
+const han = /\p{Script=Han}/u;
+const numberTokens = /[vV]?[-+×]?\d+(?:[.,/]\d+)*(?:%|[xX×]|\+(?!\d))?|[%×]/g;
+function retryInput(source) {
+    const handles = new Map();
+    let next = 90001;
+    const text = source.replace(/\bbosses\b/gi, 'Boss').replace(
+        /(?<=\b(?:created|made|developed) by )[\w-]+|[@§][^\s,;!?]+/gi,
+        name => {
+            while (source.includes(String(next))) next++;
+            const id = String(next++);
+            handles.set(id, name);
+            return id;
+        });
+    return {text, restore(value) {
+        if (typeof value !== 'string' || !han.test(value)) return null;
+        const numbers = input => (input.match(numberTokens) || []).join('|');
+        if (numbers(value) !== numbers(text)) return null;
+        const restored = value.replace(/\d+/g, token => handles.get(token) ?? token);
+        return numbers(restored) === numbers(source) ? restored : null;
+    }};
+}
+async function retryProse(id, run, strings, values, scope) {
+    const words = text => (text.match(/[A-Za-z]{3,}/g) || []).length;
+    for (const [index, source] of strings.entries()) {
+        if (activeId !== id) return;
+        const remaining = words(values[index]);
+        if (words(source) < 3 || (han.test(values[index]) && remaining < 5)) continue;
+        const parts = source.split(/(?<=[.!?])( +)(?=[A-Z])/);
+        const sentences = parts.filter((_, i) => i % 2 === 0);
+        if (sentences.length > 8) continue;
+        const inputs = sentences.map(retryInput);
+        // Repeating a single identical input cannot improve a deterministic result.
+        if (strings.length === 1 && inputs.length === 1 && inputs[0].text === source) continue;
+        const output = await run(inputs.map(input => input.text), scope, infer);
+        if (!Array.isArray(output) || output.length !== inputs.length) continue;
+        const translated = inputs.map((input, i) => input.restore(output[i]));
+        if (!translated.every(Boolean)) continue;
+        const candidate = parts.map((part, i) => i % 2 ? part : translated[i / 2]).join('');
+        if (candidate.length <= 16384 && words(candidate) < remaining) values[index] = candidate;
+    }
+}
+window.submitBatch = async (id, strings, scope, forceModel) => {
+    if (activeId != null) throw Error('Busy');
+    activeId = id;
+    result = null;
+    const valid = values => Array.isArray(values) && values.length === strings.length &&
+        values.every(text => typeof text === 'string' && text.length <= 16384);
+    const useScript = strategy === 'pinned-js' && !forceModel;
+    let failure = useScript ? 'policy-load' : 'model';
     try {
-        result = null;
-        const run = packaged ? await (pipeline ||= loadPolicy()) : infer;
-        const values = await run(strings, scope, infer, preview => { result = {id, preview}; });
-        result = {id, values};
+        const run = useScript ? await (pipeline ||= loadPolicy()) : infer;
+        if (useScript) failure = 'policy-run';
+        const values = await run(strings, scope, infer, preview => {
+            if (activeId === id && valid(preview)) result = {id, preview};
+        });
+        if (!valid(values)) { failure = 'invalid-result'; throw Error('Invalid translation response'); }
+        if (activeId === id && useScript && pair.to === 'zh' && ['overview', 'textures', 'changes'].includes(scope.scene)) {
+            // A failed optional retry must not discard successful rows from the original batch.
+            try { await retryProse(id, run, strings, values, scope); } catch { /* Keep the validated first pass. */ }
+        }
+        if (activeId === id) result = {id, values};
     } catch (error) {
-        result = {id, error: true};
+        if (activeId === id) result = {id, error: failure};
+    } finally {
+        if (activeId === id) activeId = null;
     }
 };
 window.takeBatch = id => {
@@ -76,5 +153,15 @@ window.takeBatch = id => {
     const response = result;
     result = null;
     return response;
+};
+window.shutdown = () => {
+    for (const call of pending.values()) call.reject(Error('Translation worker closed'));
+    pending.clear();
+    if (worker) worker.terminate();
+    worker = null;
+    ready = null;
+    result = null;
+    activeId = null;
+    pipeline = null;
 };
 </script>

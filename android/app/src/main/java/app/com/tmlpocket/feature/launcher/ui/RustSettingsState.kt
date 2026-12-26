@@ -44,6 +44,7 @@ internal class RustSettingsState(
     var translationPackage by mutableStateOf(app.com.tmlpocket.feature.launcher.TranslationState())
     var translationBusy by mutableStateOf(false)
     var translationAction by mutableStateOf("")
+    var translationWindow by mutableStateOf(TranslationWindow("", emptyList()))
     var translationPage by mutableStateOf("")
     var translationLabel by mutableStateOf("")
     var translationOriginal by mutableStateOf(false)

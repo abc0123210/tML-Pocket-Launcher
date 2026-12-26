@@ -17,8 +17,8 @@ private val githubVersionSummary = Regex(
     """\[quote=GithubActions\(Don't Modify\)\]Version Summary:[\s\S]*?\[/quote\]""",
     RegexOption.IGNORE_CASE,
 )
-private val terrariaColorOpen = Regex("""^\[c/([0-9a-fA-F]{6}|[0-9a-fA-F]{8}):""", RegexOption.IGNORE_CASE)
-private val bbTagRegex = Regex("""^\[(/?)(b|i|u|strike|h1|h2|h3|url|list|olist|\*|quote|code|spoiler|noparse|table|tr|th|td|hr)(?:=([^\]]*))?\]""", RegexOption.IGNORE_CASE)
+private val terrariaColorOpen = Regex("""\[c/([0-9a-fA-F]{6}|[0-9a-fA-F]{8}):""", RegexOption.IGNORE_CASE)
+private val bbTagRegex = Regex("""\[(/?)(b|i|u|strike|h1|h2|h3|url|list|olist|\*|quote|code|spoiler|noparse|table|tr|th|td|hr)(?:=([^\]]*))?\]""", RegexOption.IGNORE_CASE)
 
 internal fun Color.isDarkSurface(): Boolean =
     (0.299f * red + 0.587f * green + 0.114f * blue) < 0.5f
@@ -111,8 +111,7 @@ internal fun formatTerrariaRichText(
             continue
         }
         if (ch == '[') {
-            val rest = normalized.substring(i)
-            val colorMatch = terrariaColorOpen.find(rest)
+            val colorMatch = terrariaColorOpen.matchAt(normalized, i)
             if (colorMatch != null) {
                 val color = parseTerrariaHexColor(colorMatch.groupValues[1], darkSurface)
                 val style = SpanStyle(color = color)
@@ -121,7 +120,7 @@ internal fun formatTerrariaRichText(
                 i += colorMatch.value.length
                 continue
             }
-            val bbMatch = bbTagRegex.find(rest)
+            val bbMatch = bbTagRegex.matchAt(normalized, i)
             if (bbMatch != null) {
                 val closing = bbMatch.groupValues[1] == "/"
                 val tag = bbMatch.groupValues[2].lowercase()

@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
         Log.i("tMLPocketLauncher", "Launcher created; version=${BuildConfig.VERSION_NAME}; pid=${android.os.Process.myPid()}")
         session = LauncherSession.acquire(applicationContext)
         controller = session.controller
+        InstalledModTranslator.get(this).bind(controller)
         hadFileAccess = gameStorage.granted
         applyOrientation()
         noticeAccepted = controller.settings.hasAcceptedNotice()
@@ -299,10 +300,10 @@ class MainActivity : ComponentActivity() {
             setContent {
                 val translations = if (rustOwnsScreen && noticeAccepted && !ui.runtimeDownloadScreenVisible &&
                     !rustCfg.updateDownloadActive && rustCfg.translationPackage.activeFor(ui.language)) {
-                    rememberRustPageTranslations(ui, rustLib, rustStore, rustCfg.translationPackage.workshopTitles)
+                    rememberRustPageTranslations(ui, rustLib, rustStore, rustCfg.translationWindow)
                 } else TranslationResult()
                 val page = ui.page
-                val original = rustCfg.translationPage == page && rustCfg.translationOriginal && rustCfg.translationPackage.enabled
+                val original = rustCfg.translationPage == page && rustCfg.translationOriginal && rustCfg.translationPackage.activeFor(ui.language)
                 androidx.compose.runtime.SideEffect {
                     if (rustCfg.translationPage != page || !rustCfg.translationPackage.enabled) rustCfg.translationOriginal = false
                     rustCfg.translationPage = page
@@ -1137,6 +1138,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleRustUiAction(action: String) {
         if (activeSearchKey.isNotEmpty() &&
+            !action.startsWith("translation.visible:") &&
             !action.startsWith("prompt:") &&
             !action.startsWith("search.clear:") &&
             action != "search.blur"

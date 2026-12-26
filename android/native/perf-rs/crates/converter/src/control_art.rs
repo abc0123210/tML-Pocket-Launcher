@@ -201,7 +201,10 @@ pub fn extract_control_art(
 ) -> ConvResult<i32> {
     let file = MappedFile::open(recipes)?;
     let mut reader = Reader::new(file.bytes());
-    require(reader.read_u32()? == 1, "Unsupported control sprite recipe format")?;
+    require(
+        reader.read_u32()? == 1,
+        "Unsupported control sprite recipe format",
+    )?;
     let count = reader.read_u32()? as i32;
     require(count > 0 && count <= 1024, "Invalid control sprite count")?;
 
@@ -290,7 +293,8 @@ pub fn extract_control_art(
                     missing_layer = true;
                     continue;
                 };
-                let layer = frame_image(crop(source.clone(), box_rect)?, frame_width, frame_height)?;
+                let layer =
+                    frame_image(crop(source.clone(), box_rect)?, frame_width, frame_height)?;
                 if layers == 1 && width == 0 && height == 0 {
                     image = Some(layer);
                 } else {
@@ -300,8 +304,16 @@ pub fn extract_control_art(
                         image = Some(Image::new(cw, ch)?);
                     }
                     let img = image.as_mut().unwrap();
-                    let cx = if x == -1 { (img.width - layer.width) / 2 } else { x };
-                    let cy = if y == -1 { (img.height - layer.height) / 2 } else { y };
+                    let cx = if x == -1 {
+                        (img.width - layer.width) / 2
+                    } else {
+                        x
+                    };
+                    let cy = if y == -1 {
+                        (img.height - layer.height) / 2
+                    } else {
+                        y
+                    };
                     composite(img, &layer, cx, cy);
                 }
             }
@@ -342,6 +354,9 @@ pub fn extract_control_art(
         }
     }
 
-    require(reader.pos == reader.bytes.len(), "Trailing control sprite recipe data")?;
+    require(
+        reader.pos == reader.bytes.len(),
+        "Trailing control sprite recipe data",
+    )?;
     Ok(extracted)
 }

@@ -1,4 +1,6 @@
 <resources>
+    <string name="settings_language">Язык</string>
+    <string name="settings_system_language">Язык системы</string>
     <string name="background_mod_loading">Фоновая загрузка модов игры</string>
     <string name="background_download">Загрузка и установка содержимого</string>
     <string name="game_document_picker_busy">Уже открыто другое окно выбора файлов</string>
